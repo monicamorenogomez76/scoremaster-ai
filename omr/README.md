@@ -64,7 +64,7 @@ El código, en el repositorio de ScoreMaster:
 | | |
 |---|---|
 | Tamaño | 20 MB por PDF |
-| Cantidad | 40 archivos y 160 páginas por obra |
+| Cantidad | 40 archivos y 300 páginas por obra |
 | Tiempo | 60 minutos por lectura; 5 por página |
 | A la vez | una lectura; la siguiente espera |
 
