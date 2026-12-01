@@ -125,3 +125,13 @@ def test_each_tempo_mark_is_read_with_where_it_starts():
     assert tempo_marks(words) == [(607.3, 132, 1.0), (120.0, 72, 3.0)]
     assert tempo_marks([Word("rit.", 100.0, 110.0, 70.0, 7.0)]) == [], "a word without a metronome mark is no tempo"
 
+
+def test_a_tempo_mark_over_the_notes_is_read():
+    # «Diabolus», page 2: the notes, printed in a music font 40 pt tall, reach the line of «Allegretto q= 100», and their
+    # glyphs fell between its words, so the mark was lost and the work went on at the Largo's ♩ = 50.
+    words = [Word("49", 53.0, 64.0, 67.5, 11.0), Word("Allegretto", 435.0, 492.0, 64.6, 11.9),
+             Word("q=", 495.0, 507.0, 63.0, 11.9), Word("100", 511.0, 530.0, 64.6, 11.9)]
+    words += [Word("œ", left, left + 8.0, 82.2, 39.5) for left in (90.0, 300.0, 498.0, 520.0)]
+    words += [Word("##", 74.0, 87.0, 81.0, 46.9)]
+    assert tempo_marks(words) == [(435.0, 100, 1.0)]
+
