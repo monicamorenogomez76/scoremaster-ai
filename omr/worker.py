@@ -33,7 +33,7 @@ from omr.merge import add_instrumentation, add_tempo, check_with_parts, combine_
 
 try:
     # ScoreMaster's instrument catalog (2026-10-28), checked out with the reader; an older workflow brings only omr/.
-    from backend.domain.instrument_catalog import instrument_name_key, match_instrument_name, use_catalog
+    from backend.domain.instrument_catalog import instrument_name_key, match_instrument_name, use_catalog, written_key
 except ImportError:
     use_catalog = None
 
@@ -395,8 +395,29 @@ class Catalog:
                 return numbers[0] == numbers[1] or (all(numbers) and (numbers[0] <= numbers[1] or numbers[1] <= numbers[0]))
         return " ".join(left.casefold().split()) == " ".join(right.casefold().split())
 
+    def same_players(self, left: str, right: str) -> bool:
+        """The same instrument with the same part numbers for the catalog: «Flute 1» is not «Fls. 1 2» here. The clef and the
+        key the names give must agree: «Bombardino in C» and «Bombardino Bb», «Tuba in Bb» and «Tuba in Eb» are two parts."""
+        if not self.ready:
+            return False
+        left, right = _flats(left), _flats(right)
+        first, second = match_instrument_name(left), match_instrument_name(right)
+        keys = {written_key(left), written_key(right)} - {None}
+        return bool(first.identity and second.identity and first.identity.canonical_id == second.identity.canonical_id
+                    and set(first.part_numbers) == set(second.part_numbers) and _clefs(left) == _clefs(right)
+                    and len(keys) <= 1)
+
 
 catalog = Catalog()
+
+# The clef a name gives: «Baritone T.C.» and «Baritone B.C.» are two parts of one instrument (treble and bass clef).
+_CLEF_MARK = re.compile(r"\b([tb])\.?\s*c\b\.?|\b(treble|bass)\s+clef\b|\bclave\s+de\s+(sol|fa)\b", re.IGNORECASE)
+
+
+def _clefs(name: str) -> set[str]:
+    """«t» or «b» for each clef the name gives."""
+    return {"t" if (mark.group(1) or "").lower() == "t" or (mark.group(2) or "").lower() == "treble"
+            or (mark.group(3) or "").lower() == "sol" else "b" for mark in _CLEF_MARK.finditer(name)}
 
 
 def _flats(text: str) -> str:
@@ -846,8 +867,9 @@ def _page_names(pages: list[tuple]) -> list[tuple[str | None, bool]]:
 
 def _one_part(left: str, right: str) -> bool:
     """Two first pages of one part: the same name, or a misreading of it. A shortened name is not enough here: «Baritone T.C.»
-    after «Baritone/ Euphonium» is another part."""
-    return left == right or _misread_alike(left, right)
+    after «Baritone/ Euphonium» is another part. The same instrument and players for the catalog is one part, named in
+    another way («Clarinete 2º» and «Clarinete en Sib 2», «Diabolus», 2026-12-01)."""
+    return left == right or _misread_alike(left, right) or catalog.same_players(left, right)
 
 
 # The title of the work is printed on the first page of each part (2026-11-23): its words are those found on several

@@ -479,6 +479,26 @@ def test_two_versions_of_one_part_stay_apart(scoremaster):
     assert [(name, len(found)) for name, found, _ in groups] == [("Baritone/ Euphonium", 2), ("Baritone T.C.", 2)]
 
 
+def test_a_part_whose_pages_name_it_in_another_way_stays_one_part():
+    """«Diabolus» (2026-12-01): the first page says «Clarinete 2º» and the others «Clarinete en Sib 2», each at its top as a
+    first page does. They were two parts starting together, and the second sounded over the first."""
+    from backend.domain.instrument_catalog import seed_instruments
+    saved = worker.catalog
+    worker.catalog = worker.Catalog({"instruments": list(seed_instruments()), "learned": []})
+    try:
+        texts = ["Clarinete 2º\n      DIABOLUS\n" + MUSIC, "Clarinete en Sib 2\n2\n" + MUSIC, "Clarinete en Sib 2\n" + MUSIC]
+        groups = worker._parts_of([(b"x", text) for text in texts])
+        assert [(name, len(found)) for name, found, _ in groups] == [("Clarinete 2º", 3)]
+        others = ["Clarinete en Sib 1\n" + MUSIC, "Clarinete en Sib 2\n" + MUSIC, "Flauta 1ª\n" + MUSIC, "Flautas 1 2\n" + MUSIC]
+        assert len(worker._parts_of([(b"x", text) for text in others])) == 4, "another player or another staff: its own part"
+        keys = ["Bombardino in C\n" + MUSIC, "Bombardino Bb\n" + MUSIC, "Tuba in Bb\n" + MUSIC, "Tuba in Eb\n" + MUSIC]
+        assert len(worker._parts_of([(b"x", text) for text in keys])) == 4, "another key: its own part"
+        baritones = [("Baritone/\nEuphonium\n    ARABIAN DANCES\n" + MUSIC), ("Baritone T.C.\n    ARABIAN DANCES\n" + MUSIC)]
+        assert len(worker._parts_of([(b"x", text) for text in baritones])) == 2
+    finally:
+        worker.catalog = saved
+
+
 def test_with_the_catalog_the_flat_of_finale_s_font_is_read():
     from backend.domain.instrument_catalog import seed_instruments
     saved = worker.catalog
