@@ -39,7 +39,7 @@ except ImportError:
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 40
-MAX_PAGES = 160
+MAX_PAGES = 300
 PAGE_TIMEOUT_SECONDS = 300
 # copisteria finds its weights in models/ of its own folder (the workflow prepares it).
 COPISTERIA_DIR = Path(os.environ.get("COPISTERIA_DIR", "copisteria"))
@@ -1413,6 +1413,9 @@ def help_read(data: dict, client: httpx.Client, machine: int, machines: int, rea
     try:
         saved = _download(client, folder, data["files"])
         pages = [count_pages(path) for _, path in saved]
+        if sum(pages) > MAX_PAGES:
+            print("La obra pasa del límite de páginas: no se lee.", flush=True)
+            return 0
         numbered = {path: number for number, (_, path) in enumerate(saved, 1)}
         texts = {(numbered[path], number): text for (path, number), text in
                  _page_texts(saved, pages, data["kind"], page_text).items()}

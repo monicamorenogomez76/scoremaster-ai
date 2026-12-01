@@ -389,9 +389,10 @@ def test_the_work_takes_the_tempo_written_on_its_pages(scoremaster):
 
 
 def test_a_band_pdf_with_its_score_and_every_part_fits():
-    """«Arabian Dances» (2026-11-01): score and parts in one PDF of 112 pages were refused at 80. At about 10 s a page
-    on GitHub's machines, 160 pages stay well within the job's 60 minutes."""
-    assert worker.MAX_PAGES == 160
+    """«Arabian Dances» (2026-11-01): score and parts in one PDF of 112 pages were refused at 80; a set of parts of 176
+    pages, at 160 (2026-12-01). The parts' pages take about 5 s each (43 in three minutes and a half, 2026-11-26), so 300
+    stay well within the job's 60 minutes."""
+    assert worker.MAX_PAGES == 300
 
 
 # The reader's repository is public (2026-11-01): anyone can read the log of a reading, so it says what happened and never
@@ -1361,6 +1362,15 @@ def test_a_helping_machine_leaves_its_pages_read_in_scoremaster(scoremaster):
     assert read == [2, 6]
     assert scoremaster["pages"] == {(1, 2): b"<page 2/>", (1, 6): b"<page 6/>"}
     assert scoremaster["result"] is None and scoremaster["progress"] == [], "only the main machine reports"
+
+
+def test_a_helping_machine_stops_when_the_work_is_too_long(scoremaster):
+    """2026-12-01: the main machine refused a PDF over the limit, and the other three reread pages for ten minutes."""
+    read = []
+    assert worker.help_read(payload("auto"), scoremaster["client"], 1, 3, read_again=lambda pages: read.extend(pages) or {},
+                            count_pages=lambda path: worker.MAX_PAGES + 1,
+                            page_text=lambda path, number: SCORE_TEXTS[0]) == 0
+    assert read == [] and scoremaster["pages"] == {}
 
 
 def test_the_main_machine_takes_the_pages_the_helping_ones_read():

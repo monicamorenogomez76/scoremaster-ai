@@ -202,7 +202,7 @@ enmascarado. Nadie de fuera puede lanzar una lectura: el evento `read-pdf` solo 
 
 **Límites**
 
-- Hasta 20 MB por PDF, 40 archivos y 160 páginas por obra (unos 30 minutos de lectura en el peor caso; el trabajo tiene 60).
+- Hasta 20 MB por PDF, 40 archivos y 300 páginas por obra. Las particellas se leen a unos 5 s por página; lo que más tarda es releer páginas de guion (alrededor de un minuto cada una, repartidas entre cuatro máquinas). El trabajo tiene 60 minutos.
 - Una lectura a la vez; la siguiente espera.
 - Cada lectura tarda 1–2 minutos en arrancar la máquina, más unos segundos por página. Las páginas se leen de cuatro en cuatro, un proceso de copista por procesador (`OMR_PAGE_WORKERS` lo cambia): «Arabian Dances», 112 páginas, pasó de 444 s a 275 s con cuatro procesadores. Si un proceso se queda sin memoria, las páginas que faltan se leen de una en una.
 - Si Render se está reiniciando al terminar la lectura (un despliegue, o dormido en el plan gratuito), el lector espera y reintenta hasta unos 9 minutos, sin perder lo leído. El avance que no se puede enviar se omite.
