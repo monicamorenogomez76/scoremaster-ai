@@ -185,6 +185,9 @@ _METRONOME = re.compile(r"\(?([qhe\u2669\u266a])(\.?)\s*=\s*(\d{2,3})\)?")
 _BEAT_QUARTERS = {"q": 1.0, "\u2669": 1.0, "h": 2.0, "e": 0.5, "\u266a": 0.5}
 # Words of one tempo mark are closer than this, in points: the page number or another mark is further.
 TEMPO_PHRASE_GAP = 12.0
+# A tempo mark is text, at most this tall in points; the notes and signs in a music font are far taller (40 pt in
+# «Diabolus», 2026-12-01) and, kept, joined the mark's line and fell between its words.
+TEMPO_TEXT_HEIGHT = 24.0
 
 
 def _word_lines(words: list[Word]) -> list[list[Word]]:
@@ -201,7 +204,7 @@ def _word_lines(words: list[Word]) -> list[list[Word]]:
 def tempo_marks(words: list[Word]) -> list[tuple[float, int, float]]:
     """(where it starts, beats per minute, beat in quarters) of each metronome mark of the page, top to bottom."""
     found = []
-    for line in _word_lines(words):
+    for line in _word_lines([word for word in words if word.height <= TEMPO_TEXT_HEIGHT]):
         index = 0
         while index < len(line):
             for span in (1, 2, 3):
