@@ -1525,28 +1525,29 @@ def test_the_first_tempo_of_the_text_is_added_only_when_no_page_placed_one(score
 # The doubts of the reader reach ScoreMaster (2026-11-21): the measures it took from a part because the score's staff
 # attacked elsewhere were only in the log, so the director could not check them against the PDF.
 
-def _part_with_other_rhythm() -> bytes:
-    """One staff of two measures: a half note, then four crotchets where the score has a half note."""
-    crotchet = '<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>'
+def _part_resting_in_its_last_measure() -> bytes:
+    """One staff of four measures: three half notes, then a rest where the score has a half note."""
+    half = '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>half</type></note>'
+    rest = '<note><rest measure="yes"/><duration>4</duration></note>'
+    measures = ''.join(f'<measure number="{number}">{half if number < 4 else rest}</measure>' for number in range(2, 5))
     return ('<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1">'
             '<part-name>Part 1</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes>'
             '<divisions>2</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time>'
-            '<clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>5</octave></pitch>'
-            '<duration>4</duration><type>half</type></note></measure><measure number="2">' + crotchet * 2
-            + '</measure></part></score-partwise>').encode()
+            '<clef><sign>G</sign><line>2</line></clef></attributes>' + half + '</measure>' + measures
+            + '</part></score-partwise>').encode()
 
 
-def test_the_measures_taken_from_a_part_are_sent_as_doubts(scoremaster):
+def test_the_measures_only_the_score_plays_are_sent_as_doubts(scoremaster):
     catalog_server(scoremaster)
     texts = ["Flauta\nClarinete\nTuba", "Paco el barba\nFlauta 1"]
 
     def read_page(pdf_path, number, out_dir):
-        return page(3, 2, "C") if number == 1 else _part_with_other_rhythm()
+        return page(3, 4, "C") if number == 1 else _part_resting_in_its_last_measure()
 
     assert worker.run(payload("auto", ("obra.pdf",)), client=scoremaster["client"], read_page=read_page,
                       count_pages=lambda path: 2, page_text=lambda path, number: texts[number - 1]) == 0
     doubts = scoremaster["result"]["doubts"]
-    assert {"part": part_names(scoremaster["result"]["musicxml"])[0], "measure": 2} in doubts
+    assert {"part": part_names(scoremaster["result"]["musicxml"])[0], "measure": 4} in doubts
 
 
 # --- A scan without text (2026-11-23, «The Ride of the Valkyries»: 76 pages of parts engraved a century ago). The top of
