@@ -23,6 +23,11 @@ EN = {
     "Hay varias notas iguales en ese sitio; no se sabe cuál corregir.": "There are several equal notes there; it is not known which one to correct.",
     "Esta obra está en MusicXML comprimido y no se puede corregir aquí.": "This work is in compressed MusicXML and cannot be corrected here.",
     "Una nota de un acorde no puede ser un silencio: corrige su altura.": "A note of a chord cannot become a rest: correct its pitch.",
+    # Musicians of a band (2026-12-02)
+    "Ese músico no está en la banda.": "That musician is not in the band.",
+    "Indica un email válido.": "Enter a valid email.",
+    "Elige un instrumento de la plantilla de la banda.": "Choose an instrument of the band's instrumentation.",
+    "Ese email ya está en la banda.": "That email is in the band already.",
     # Accounts
     "Email o contraseña incorrectos.": "Wrong email or password.",
     "Demasiados intentos. Espera unos minutos.": "Too many attempts. Wait a few minutes.",

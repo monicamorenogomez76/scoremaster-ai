@@ -23,6 +23,11 @@ QUERIES = {
                         "from work_external_grades g join works w on w.id = g.work_id where g.user_id = :user order by g.created_at",
     "bands": "select name, locality, place, rehearsal_weekdays, rehearsal_time, rehearsal_minutes, profile, section_levels, is_active, "
              "created_at, updated_at from ensembles where user_id = :user order by created_at",
+    # The musicians a director invited to their bands, and the bands a musician is in (2026-12-02).
+    "band_musicians": "select e.name as band, m.email, m.instrument, m.part_number, m.created_at from band_musicians m "
+                      "join ensembles e on e.id = m.ensemble_id where e.user_id = :user order by m.created_at",
+    "my_bands": "select e.name as band, m.instrument, m.part_number, m.created_at from band_musicians m "
+                "join ensembles e on e.id = m.ensemble_id where m.email = :email order by m.created_at",
     "concerts": "select title, scheduled_on, starts_at, place, notes, schedule, created_at, updated_at from concerts "
                 "where user_id = :user order by created_at",
     "rehearsals": "select scheduled_on, starts_at, duration_minutes, place, objectives, blocks, phase, reviewed_at, review_notes, "
@@ -70,6 +75,7 @@ class PostgresPersonalData:
                 "and not exists (select 1 from works w where w.source_sha256 = p.source_sha256 and w.user_id <> :user)"), {"user": user.id})
             if invited_as:
                 connection.execute(text("delete from evaluation_invitations where email = :email"), {"email": invited_as.strip().lower()})
+                connection.execute(text("delete from band_musicians where email = :email"), {"email": invited_as.strip().lower()})
             connection.execute(text("delete from audit_events where user_id = :user"), {"user": user.id})
             # The rest of the tables follow the account (ON DELETE CASCADE).
             connection.execute(text("delete from users where id = :user"), {"user": user.id})

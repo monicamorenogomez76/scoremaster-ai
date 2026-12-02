@@ -37,6 +37,29 @@ class Band:
     active: bool
 
 
+class MusicianAlreadyInBand(ValueError):
+    """The band has a musician with that email already."""
+
+
+@dataclass(frozen=True)
+class BandMusician:
+    """A musician of the band with an account (2026-12-02): invited by the email of their account, with their instrument of
+    the band's template (catalog id) and part number, if any (clarinet 2)."""
+    id: UUID
+    email: str
+    instrument: str
+    part_number: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class Membership:
+    """A band the signed-in musician is in, as they see it: no emails."""
+    band_id: UUID
+    band: str
+    instrument: str
+    part_number: Optional[int] = None
+
+
 class BandRepository(Protocol):
     def list_bands(self, user_id: UUID) -> list[Band]: ...
     def get_band(self, user_id: UUID, band_id: UUID) -> Optional[Band]: ...
@@ -44,3 +67,8 @@ class BandRepository(Protocol):
     def update_band(self, user_id: UUID, band_id: UUID, draft: BandDraft) -> Optional[Band]: ...
     def delete_band(self, user_id: UUID, band_id: UUID) -> bool: ...
     def activate_band(self, user_id: UUID, band_id: UUID) -> Optional[Band]: ...
+    def list_musicians(self, user_id: UUID, band_id: UUID) -> Optional[list[BandMusician]]: ...
+    def add_musician(self, user_id: UUID, band_id: UUID, email: str, instrument: str,
+                     part_number: Optional[int]) -> Optional[BandMusician]: ...
+    def remove_musician(self, user_id: UUID, band_id: UUID, musician_id: UUID) -> bool: ...
+    def memberships(self, email: str) -> list[Membership]: ...

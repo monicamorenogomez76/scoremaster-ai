@@ -26,6 +26,7 @@ export function policy(privacy) {
       t('Tu cuenta: nombre, email y la contraseña cifrada de forma que no se puede leer. Si entras con Google, el identificador de tu cuenta de Google.'),
       t('Lo que guardas en la app: partituras, bandas, conciertos, ensayos, correcciones y lo que escribas en ellos.'),
       t('Si te invitan a valorar pasajes: tu email, tu experiencia, tu instrumento y tus valoraciones. Las ve quien administra la campaña.'),
+      t('Si un director te añade a su banda: tu email, tu instrumento y tu atril. Los ve ese director; al borrar tu cuenta sales de sus bandas.'),
       t('Registro de seguridad: fecha, dirección IP y tipo de acceso (entrada, entrada fallida, cambio de contraseña).'),
     ]]],
     [t('Para qué se usan y por qué se puede'), [[
@@ -35,7 +36,7 @@ export function policy(privacy) {
     ], t('No se venden, no se usan para publicidad y no hay decisiones automáticas sobre las personas.')]],
     [t('Quién más los trata'), [[
       t('Render (aloja la aplicación) y Neon (guarda la base de datos).'),
-      t('Brevo: envía los correos de confirmación y de recuperación de la contraseña.'),
+      t('Brevo: envía los correos de confirmación, de recuperación de la contraseña y los avisos a los músicos de una banda.'),
       t('GitHub: lee los PDF que subes; se borran de la aplicación al terminar la lectura.'),
       t('Google Gemini: solo si está activado y pides una explicación, una opinión o preguntas algo. Recibe el análisis de la obra y tu pregunta, no tu nombre ni tu email. En su nivel gratuito, Google puede usar lo enviado para mejorar sus productos.'),
       t('jsDelivr y gleitz.github.io: al pulsar Reproducir envían los sonidos de los instrumentos y reciben tu dirección IP.'),

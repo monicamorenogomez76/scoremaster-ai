@@ -2,12 +2,15 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, delete, false, func, select, text, update
+from sqlalchemy import (Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, delete, false, func, select,
+                        text, update)
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from backend.application.bands import DEFAULT_BAND_NAME, Band, BandDraft
+from backend.application.bands import (DEFAULT_BAND_NAME, Band, BandDraft, BandMusician, Membership,
+                                       MusicianAlreadyInBand)
 from backend.infrastructure.analysis_repository import Base
 
 
@@ -28,6 +31,24 @@ class StoredEnsemble(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class StoredBandMusician(Base):
+    """A musician of a band with an account of their own (2026-12-02), by the email of that account."""
+    __tablename__ = 'band_musicians'
+    __table_args__ = (UniqueConstraint('ensemble_id', 'email', name='uq_band_musicians_email'),
+                      Index('ix_band_musicians_email', 'email'))
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    ensemble_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('ensembles.id', ondelete='CASCADE'),
+                                              nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    instrument: Mapped[str] = mapped_column(String(80), nullable=False)
+    part_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+def _musician(row: StoredBandMusician) -> BandMusician:
+    return BandMusician(row.id, row.email, row.instrument, row.part_number)
 
 
 def _values(draft: BandDraft) -> dict:
@@ -124,3 +145,44 @@ class PostgresBandRepository:
             row.is_active = True
             session.flush()
             return _band(row)
+
+    def list_musicians(self, user_id: UUID, band_id: UUID) -> Optional[list[BandMusician]]:
+        with Session(self.engine) as session:
+            if self._owned(session, user_id, band_id) is None:
+                return None
+            rows = session.scalars(select(StoredBandMusician).where(StoredBandMusician.ensemble_id == band_id)
+                                   .order_by(StoredBandMusician.instrument, StoredBandMusician.part_number,
+                                             StoredBandMusician.email)).all()
+            return [_musician(row) for row in rows]
+
+    def add_musician(self, user_id: UUID, band_id: UUID, email: str, instrument: str,
+                     part_number: Optional[int]) -> Optional[BandMusician]:
+        """None for another user's band; MusicianAlreadyInBand when the email is in it already."""
+        try:
+            with Session(self.engine) as session, session.begin():
+                if self._owned(session, user_id, band_id) is None:
+                    return None
+                row = StoredBandMusician(id=uuid4(), ensemble_id=band_id, email=email.strip().lower(), instrument=instrument,
+                                         part_number=part_number)
+                session.add(row)
+                session.flush()
+                return _musician(row)
+        except IntegrityError:
+            raise MusicianAlreadyInBand(email) from None
+
+    def remove_musician(self, user_id: UUID, band_id: UUID, musician_id: UUID) -> bool:
+        with Session(self.engine) as session, session.begin():
+            if self._owned(session, user_id, band_id) is None:
+                return False
+            removed = session.execute(delete(StoredBandMusician).where(StoredBandMusician.id == musician_id,
+                                                                       StoredBandMusician.ensemble_id == band_id))
+            return removed.rowcount > 0
+
+    def memberships(self, email: str) -> list[Membership]:
+        """The bands an email is invited to, oldest invitation first."""
+        with Session(self.engine) as session:
+            rows = session.execute(select(StoredBandMusician, StoredEnsemble.name)
+                                   .join(StoredEnsemble, StoredEnsemble.id == StoredBandMusician.ensemble_id)
+                                   .where(StoredBandMusician.email == email.strip().lower())
+                                   .order_by(StoredBandMusician.created_at)).all()
+            return [Membership(row.ensemble_id, name, row.instrument, row.part_number) for row, name in rows]
