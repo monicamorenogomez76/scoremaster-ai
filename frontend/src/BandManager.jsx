@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { activateBand, bandBody, bandDraft, createBand, deleteBand, levelChoices, listBands, loadCatalog, sectionLevelRows,
   templateGroups, updateBand } from './bands.js';
+import { BandMusicians } from './BandMusicians.jsx';
 import { weekdays } from './concerts.js';
 import { t } from './i18n.js';
 
@@ -120,6 +121,7 @@ export function BandManager({ visible, onActivated }) {
     {active && !editing && <p className="result-supporting">{[active.locality, active.place,
       active.rehearsal_weekdays.length ? rehearsalDays(active) : null,
       t('{count} músicos', { count: Object.values(active.profile).reduce((total, count) => total + count, 0) })].filter(Boolean).join(' · ')}</p>}
+    {active && !editing && <BandMusicians band={active} catalog={catalog} />}
     {editing && <BandEditor key={editing.id || 'new'} band={editing} catalog={catalog}
       onSaved={() => { setEditing(null); refresh(); }} onCancel={() => setEditing(null)} />}
   </section>;

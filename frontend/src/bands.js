@@ -53,3 +53,24 @@ export function bandBody(draft) {
     rehearsal_minutes: Number(draft.rehearsal_minutes) || null, profile: numbers(draft.profile), section_levels: numbers(draft.section_levels),
   };
 }
+
+// Musicians of a band with an account of their own (2026-12-02): invited by the email of their account, with an instrument
+// of the band's template and their part number, if any.
+const musicians = id => path(id) + '/musicians';
+export const listMusicians = async id => (await apiJson(musicians(id), {}, t('No se pudieron cargar los músicos.'))).musicians;
+export const addMusician = (id, draft) => apiJson(musicians(id), send('POST', {
+  email: draft.email.trim(), instrument: draft.instrument, part_number: String(draft.part_number ?? '').trim() ? Number(draft.part_number) : null,
+}), t('No se pudo añadir el músico.'));
+export const removeMusician = (id, musicianId) => apiJson(musicians(id) + '/' + encodeURIComponent(musicianId), { method: 'DELETE' },
+  t('No se pudo quitar el músico.'));
+// The bands the signed-in musician is in.
+export const myBands = async () => (await apiJson('/me/bands', {}, t('No se pudieron cargar tus bandas.'))).bands;
+
+const templateLabel = (key, catalog) => key === 'percussion' ? t('Percusionistas')
+  : instrumentLabel(catalog.find(entry => entry.canonical_id === key)) || key;
+// The instruments of the band's template with musicians: a musician plays one of them.
+export const musicianChoices = (profile, catalog) => Object.entries(profile || {}).filter(([, count]) => Number(count) > 0)
+  .map(([key]) => [key, templateLabel(key, catalog)]);
+// «Clarinete en Si bemol 2».
+export const musicianLabel = (musician, catalog) => templateLabel(musician.instrument, catalog)
+  + (musician.part_number ? ' ' + musician.part_number : '');

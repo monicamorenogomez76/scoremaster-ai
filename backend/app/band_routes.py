@@ -1,18 +1,24 @@
 """Bands of the signed-in director: several fixed templates, one active. Every query is scoped to the
 owner: another user's band answers 404."""
+import logging
+import os
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
 from backend.application.accounts import User
-from backend.application.bands import SECTION_GROUPS, Band, BandDraft, BandRepository
-from backend.app.dependencies import authenticated_user, get_band_repository
+from backend.application.auth import EMAIL
+from backend.application.bands import SECTION_GROUPS, Band, BandDraft, BandMusician, BandRepository, MusicianAlreadyInBand
+from backend.application.mail import Mailer
+from backend.app.dependencies import authenticated_user, get_band_repository, get_mailer, invitation_email
+from backend.app.i18n import language
 from backend.app.library_routes import valid_band_profile
 
 router = APIRouter()
 NOT_FOUND = "La banda no existe."
+MUSICIAN_NOT_FOUND = "Ese músico no está en la banda."
 
 
 class BandIn(BaseModel):
@@ -104,3 +110,95 @@ def delete_band(band_id: str, user: User = Depends(authenticated_user), bands: B
     if not bands.delete_band(user.id, _band_id(band_id)):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return Response(status_code=204)
+
+
+# --- musicians with an account (2026-12-02) ------------------------------------------------------------------------------
+class MusicianIn(BaseModel):
+    email: str = Field(max_length=254)
+    instrument: str = Field(min_length=1, max_length=80)
+    part_number: Optional[int] = Field(None, ge=1, le=12)
+
+    @field_validator("email")
+    @classmethod
+    def address(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not EMAIL.match(value):
+            raise ValueError("Indica un email válido.")
+        return value
+
+
+# The invitation, in the language of the interface it was made from.
+INVITED_EMAIL = {
+    "es": ("ScoreMaster: te han añadido a {band}",
+           "Hola:\n\nTe han añadido como músico de {band} en ScoreMaster. Entra con este email para ver los pasajes de tu "
+           "instrumento en las obras de los próximos conciertos:\n\n{link}\n\nSi no tienes cuenta, regístrate con este mismo "
+           "email. Si no esperabas este correo, ignóralo.\n"),
+    "en": ("ScoreMaster: you have been added to {band}",
+           "Hello,\n\nYou have been added as a musician of {band} on ScoreMaster. Sign in with this email to see the passages "
+           "of your instrument in the works of the coming concerts:\n\n{link}\n\nIf you have no account, register with this "
+           "same email. If you did not expect this email, ignore it.\n"),
+}
+
+
+def _send_invitation(mailer: Mailer, to: str, band: str, base_url: str, lang: str) -> None:
+    subject, text = INVITED_EMAIL[lang]
+    try:
+        mailer.send(to, subject.format(band=band), text.format(band=band, link=base_url))
+    except Exception:
+        logging.getLogger("uvicorn.error").warning("No se pudo enviar el aviso al músico.", exc_info=True)
+
+
+def _musician(found: BandMusician) -> dict:
+    return {"id": str(found.id), "email": found.email, "instrument": found.instrument, "part_number": found.part_number}
+
+
+@router.get("/bands/{band_id}/musicians")
+def list_musicians(band_id: str, user: User = Depends(authenticated_user), bands: BandRepository = Depends(get_band_repository)):
+    found = bands.list_musicians(user.id, _band_id(band_id))
+    if found is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return {"musicians": [_musician(item) for item in found]}
+
+
+@router.post("/bands/{band_id}/musicians", status_code=201)
+def add_musician(band_id: str, body: MusicianIn, request: Request, tasks: BackgroundTasks,
+                 user: User = Depends(authenticated_user), bands: BandRepository = Depends(get_band_repository),
+                 mailer: Optional[Mailer] = Depends(get_mailer)):
+    """A musician of the band by the email of their account, with an instrument of the band's template; they are told by
+    email when mail is set up."""
+    band = bands.get_band(user.id, _band_id(band_id))
+    if band is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if body.instrument not in band.draft.profile:
+        raise HTTPException(status_code=422, detail="Elige un instrumento de la plantilla de la banda.")
+    try:
+        added = bands.add_musician(user.id, band.id, body.email, body.instrument, body.part_number)
+    except MusicianAlreadyInBand:
+        raise HTTPException(status_code=409, detail="Ese email ya está en la banda.") from None
+    if added is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if mailer is not None:
+        base_url = os.environ.get("APP_BASE_URL") or str(request.base_url)
+        tasks.add_task(_send_invitation, mailer, added.email, band.draft.name, base_url,
+                       language(request.headers.get("accept-language")))
+    return _musician(added)
+
+
+@router.delete("/bands/{band_id}/musicians/{musician_id}", status_code=204)
+def remove_musician(band_id: str, musician_id: str, user: User = Depends(authenticated_user),
+                    bands: BandRepository = Depends(get_band_repository)):
+    try:
+        musician = UUID(musician_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=MUSICIAN_NOT_FOUND) from None
+    if not bands.remove_musician(user.id, _band_id(band_id), musician):
+        raise HTTPException(status_code=404, detail=MUSICIAN_NOT_FOUND)
+    return Response(status_code=204)
+
+
+@router.get("/me/bands")
+def my_bands(user: User = Depends(authenticated_user), bands: BandRepository = Depends(get_band_repository)):
+    """The bands the signed-in musician is in: none until the email is confirmed (in production), as with the campaigns."""
+    email = invitation_email(user)
+    return {"bands": [{"band_id": str(item.band_id), "band": item.band, "instrument": item.instrument,
+                       "part_number": item.part_number} for item in (bands.memberships(email) if email else [])]}

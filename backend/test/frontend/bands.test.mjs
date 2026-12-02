@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activateBand, bandBody, bandDraft, createBand, levelOptions, listBands, sectionLevelRows, templateGroups } from '../../../frontend/src/bands.js';
+import { activateBand, addMusician, bandBody, bandDraft, createBand, levelOptions, listBands, listMusicians, musicianChoices, musicianLabel,
+  myBands, removeMusician, sectionLevelRows, templateGroups } from '../../../frontend/src/bands.js';
 
 function fakeServer(routes) {
   const calls = [];
@@ -50,4 +51,31 @@ test('bands are listed, created and one of them activated', async () => {
   assert.equal((await createBand({ name: 'Unió' })).id, 'b1');
   assert.equal((await activateBand('b1')).active, true);
   assert.equal(calls[2].method, 'POST');
+});
+
+
+// Musicians of a band with an account of their own (2026-12-02).
+test('a band\'s musicians are listed, invited and removed, and a musician lists their bands', async () => {
+  const invited = { id: 'm1', email: 'berta@banda.org', instrument: 'clarinet.bb', part_number: 2 };
+  const calls = fakeServer({ 'GET /bands/b1/musicians': [200, { musicians: [invited] }], 'POST /bands/b1/musicians': [201, invited],
+    'DELETE /bands/b1/musicians/m1': [204, null], 'GET /me/bands': [200, { bands: [{ band_id: 'b1', band: 'Unió', instrument: 'flute' }] }] });
+  assert.deepEqual(await listMusicians('b1'), [invited]);
+  assert.deepEqual(await addMusician('b1', { email: 'berta@banda.org', instrument: 'clarinet.bb', part_number: '2' }), invited);
+  assert.deepEqual(JSON.parse(calls[1].body), { email: 'berta@banda.org', instrument: 'clarinet.bb', part_number: 2 });
+  await removeMusician('b1', 'm1');
+  assert.equal(calls[2].method, 'DELETE');
+  assert.equal((await myBands())[0].band, 'Unió');
+});
+
+test('a musician without a part number is sent without one', async () => {
+  const calls = fakeServer({ 'POST /bands/b1/musicians': [201, {}] });
+  await addMusician('b1', { email: ' carla@banda.org ', instrument: 'flute', part_number: '' });
+  assert.deepEqual(JSON.parse(calls[0].body), { email: 'carla@banda.org', instrument: 'flute', part_number: null });
+});
+
+test('a musician plays an instrument the band has, and is named with it and the part number', () => {
+  assert.deepEqual(musicianChoices({ flute: 3, 'clarinet.bb': 11, 'trumpet.bb': 0, percussion: 4 }, catalog),
+    [['flute', 'Flauta'], ['clarinet.bb', 'Clarinete en Si bemol'], ['percussion', 'Percusionistas']], 'none without musicians');
+  assert.equal(musicianLabel({ instrument: 'clarinet.bb', part_number: 2 }, catalog), 'Clarinete en Si bemol 2');
+  assert.equal(musicianLabel({ instrument: 'flute', part_number: null }, catalog), 'Flauta');
 });

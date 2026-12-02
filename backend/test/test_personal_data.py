@@ -161,3 +161,29 @@ def test_the_security_log_forgets_what_is_older_than_a_year(engine):
     before = count(engine, "audit_events")
     assert PostgresPersonalData(engine).forget_old_events() == 1
     assert count(engine, "audit_events") == before - 1
+
+
+def band_with_musicians(engine, owner, *emails):
+    run(engine, "insert into ensembles (id, user_id, name, profile, is_active) select gen_random_uuid(), id, 'Banda de ' || display_name, "
+                "'{\"flute\": 2}'::jsonb, true from users where email = :owner", owner=owner)
+    for email in emails:
+        run(engine, "insert into band_musicians (id, ensemble_id, email, instrument) select gen_random_uuid(), e.id, :email, 'flute' "
+                    "from ensembles e join users u on u.id = e.user_id where u.email = :owner", email=email, owner=owner)
+
+
+def test_the_musicians_of_a_band_go_with_its_director_s_data_and_their_own(engine):
+    """2026-12-02: the director gets the emails they invited; a musician, the bands they are in, without the others."""
+    ana, berta = account("ana"), account("berta")
+    band_with_musicians(engine, "ana@banda.org", "berta@banda.org", "carla@banda.org")
+    directed = json.loads(zipfile.ZipFile(BytesIO(ana.get("/auth/me/data").content)).read("datos.json"))
+    assert [item["email"] for item in directed["band_musicians"]] == ["berta@banda.org", "carla@banda.org"]
+    played = zipfile.ZipFile(BytesIO(berta.get("/auth/me/data").content)).read("datos.json").decode()
+    assert json.loads(played)["my_bands"][0]["band"] == "Banda de ana" and "carla@" not in played
+
+
+def test_a_musician_who_deletes_the_account_leaves_the_bands(engine):
+    berta = account("berta")
+    account("ana")
+    band_with_musicians(engine, "ana@banda.org", "berta@banda.org", "carla@banda.org")
+    assert delete_account(berta, {"password": PASSWORD}).status_code == 204
+    assert [row.email for row in run(engine, "select email from band_musicians")] == ["carla@banda.org"]
