@@ -408,18 +408,36 @@ def test_a_score_its_parts_agree_with_is_kept_and_named_after_them():
     assert staff_contents(checked.musicxml, 0) == list("hhqq")
 
 
-def test_a_measure_the_score_and_its_part_read_unlike_is_the_parts_and_is_said():
+def test_a_measure_the_score_and_its_part_read_unlike_is_the_parts():
+    """The part is read better than the score's small staves (2026-12-02, «Poble de foc»): its measure stays, unsaid."""
     from omr.merge import check_with_parts
     checked = check_with_parts(work(list("hhqq")), [("Flauta", work(list("hheq")))], "Obra")
-    assert checked.agreement == 0.75 and checked.dubious == [(0, 3)]
+    assert checked.agreement == 0.75 and checked.dubious == []
     assert staff_contents(checked.musicxml, 0) == list("hheq")
+
+
+def test_a_part_s_notes_sound_even_where_its_rhythm_is_the_score_s():
+    """«Poble de foc» (2026-12-02): a tenth to a third of the measures alike in rhythm had another note in the score, mostly
+    an accidental; the score's stayed."""
+    from omr.merge import check_with_parts
+    part = work(list("hhqq")).replace(b"<step>C</step>", b"<step>B</step>")
+    checked = check_with_parts(work(list("hhqq")), [("Flauta", part)], "Obra")
+    first = ET.fromstring(checked.musicxml).findall("part")[0].findall("measure")[0]
+    assert [item.findtext("pitch/step") for item in first.findall("note")] == ["B"]
+
+
+def test_a_measure_only_the_score_plays_stays_and_is_said():
+    """The part rests where the score plays: the score's notes stay, for the director to check."""
+    from omr.merge import check_with_parts
+    checked = check_with_parts(work(list("hhhh")), [("Flauta", work(list("hhrh")))], "Obra")
+    assert staff_contents(checked.musicxml, 0) == list("hhhh") and checked.dubious == [(0, 3)]
 
 
 def test_the_silent_measures_of_a_misread_page_come_from_the_parts():
     from omr.merge import check_with_parts
     checked = check_with_parts(work(list("hhrrqq")), [("Flauta", work(list("hhqhqq")))], "Obra")
     assert staff_contents(checked.musicxml, 0) == list("hhqhqq")
-    assert checked.dubious == [(0, 3), (0, 4)]
+    assert checked.dubious == []
 
 
 def test_the_rests_a_part_lost_are_no_disagreement():
@@ -442,21 +460,25 @@ def test_a_staff_of_several_parts_is_compared_with_them_together():
     from omr.merge import check_with_parts
     checked = check_with_parts(work(list("hhqq")), [("Trompeta 1", work(list("hhqq"))), ("Trompeta 2", work(list("hhqq")))], "Obra")
     assert checked.compared == 4 and checked.agreement == 1.0
-    names = names_of(checked.musicxml)
-    assert names == ["Trompeta 1, Trompeta 2"], "a staff without a name takes those of its parts"
 
 
-def test_a_shared_staff_unlike_its_parts_is_said_and_kept():
-    """Which of the parts misread cannot be told: the score's measure stays, and is said."""
+def test_a_staff_of_several_parts_is_split_into_them():
+    """«Poble de foc» (2026-12-02): «Flute 1-2», «Trumpet 2-3»… stayed as the score read them, two players on one staff.
+    Each part is a staff of its own now, with what its part reads."""
     from omr.merge import check_with_parts
-    checked = check_with_parts(work(list("hhqq")), [("Trompeta 1", work(list("hhqq"))), ("Trompeta 2", work(list("hheq")))], "Obra")
-    assert checked.dubious == [(0, 3)] and staff_contents(checked.musicxml, 0) == list("hhqq")
+    checked = check_with_parts(work(list("hhqq"), list("qqhh")),
+                               [("Trompeta 2", work(list("hhqq"))), ("Trompeta 3", work(list("hheq"))), ("Tuba", work(list("qqhh")))],
+                               "Obra")
+    assert names_of(checked.musicxml) == ["Trompeta 2", "Trompeta 3", "Tuba"]
+    assert [staff_contents(checked.musicxml, index) for index in range(3)] == [list("hhqq"), list("hheq"), list("qqhh")]
+    assert checked.dubious == []
 
 
-def test_a_silent_measure_of_a_shared_staff_gets_the_first_part_that_plays():
+def test_a_measure_no_part_of_a_shared_staff_plays_stays_and_is_said():
     from omr.merge import check_with_parts
-    checked = check_with_parts(work(list("hhrq")), [("Trompeta 1", work(list("hhqq"))), ("Trompeta 2", work(list("hhqq")))], "Obra")
-    assert staff_contents(checked.musicxml, 0)[2] != "r" and checked.dubious == [(0, 3)]
+    checked = check_with_parts(work(list("hhhh")), [("Trompeta 1", work(list("hhrh"))), ("Trompeta 2", work(list("hhrh")))], "Obra")
+    assert staff_contents(checked.musicxml, 0) == list("hhhh") and staff_contents(checked.musicxml, 1) == list("hhrh")
+    assert checked.dubious == [(0, 3)], "the score's notes go to the first part only: in both they would sound twice"
 
 
 def test_parts_are_paired_with_the_staves_all_together():
