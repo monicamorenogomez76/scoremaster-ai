@@ -13,6 +13,7 @@ import copy
 from dataclasses import dataclass
 from fractions import Fraction
 import re
+from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 from music21 import chord, clef, converter, duration, instrument, key, layout, metadata, note, stream, meter, spanner
@@ -549,6 +550,58 @@ def add_tempo(xml: bytes, beats_per_minute: int, beat_quarters: float, measure: 
     next_measure = xml.find(b"</measure>", opened)
     at = attributes + len(b"</attributes>") if 0 <= attributes < next_measure else opened
     return xml[:at] + direction + xml[at:]
+
+
+# --- long rests ----------------------------------------------------------------------------------------------------------
+def resting_measures(xml: bytes) -> list[bool]:
+    """For each measure of the first part, whether it only rests."""
+    part = ElementTree.fromstring(xml).find("part")
+    return [bool(notes) and all(item.find("rest") is not None for item in notes)
+            for notes in (measure.findall("note") for measure in (part.findall("measure") if part is not None else []))]
+
+
+def _measure_lengths(measures) -> list[tuple[int, int]]:
+    """(divisions, length in divisions) of each measure, by the divisions and time signature in force."""
+    divisions, beats, beat_type, found = 1, 4, 4, []
+    for measure in measures:
+        for attributes in measure.findall("attributes"):
+            divisions = int(attributes.findtext("divisions") or divisions)
+            if attributes.find("time/beats") is not None:
+                beats = sum(int(piece) for piece in re.findall(r"\d+", attributes.findtext("time/beats")))
+                beat_type = int(attributes.findtext("time/beat-type") or beat_type)
+        found.append((divisions, divisions * 4 * beats // beat_type))
+    return found
+
+
+def add_rests(xml: bytes, rests: list[tuple[int, int, bool]]) -> bytes:
+    """The page of one part with each long rest as many measures as it lasts: (measure counted from 0, measures it
+    lasts, whether that measure is the rest read as one or the one after a rest copista missed). The measures are
+    numbered again from the first."""
+    root = ElementTree.fromstring(xml)
+    part = root.find("part")
+    measures = part.findall("measure")
+    lengths = _measure_lengths(measures)
+    for index, count, read_as_one in sorted(rests, reverse=True):
+        model = measures[index]
+        made = []
+        for _ in range(count - 1 if read_as_one else count):
+            measure = ElementTree.Element("measure")
+            rest = ElementTree.SubElement(measure, "note")
+            ElementTree.SubElement(rest, "rest", measure="yes")
+            ElementTree.SubElement(rest, "duration").text = str(lengths[index][1])
+            made.append(measure)
+        at = list(part).index(model) + (1 if read_as_one else 0)
+        if not read_as_one and made:
+            # The line starts with the rest now: its layout and signatures go with it.
+            for child in [child for child in model if child.tag in ("print", "attributes")]:
+                model.remove(child)
+                made[0].append(child)
+            made[0][:] = sorted(made[0], key=lambda child: child.tag == "note")
+        part[at:at] = made
+    first = int(measures[0].get("number") or 1) if (measures[0].get("number") or "1").isdigit() else 1
+    for number, measure in enumerate(part.findall("measure"), first):
+        measure.set("number", str(number))
+    return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ElementTree.tostring(root, encoding="utf-8")
 
 
 # --- percussion of several instruments -----------------------------------------------------------------------------------
