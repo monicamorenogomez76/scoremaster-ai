@@ -181,3 +181,20 @@ def test_the_draft_campaign_of_an_existing_demo_is_opened_to_the_demo(clients, m
     assert invited[draft["id"]] == "open" and len(invited) == 2
     import os
     assert "ADMIN_EMAILS" not in os.environ, "the seed gives the demo no lasting rights"
+
+
+def test_the_demo_plays_the_clarinet_in_its_own_band(clients, monkeypatch, postgres_engine):
+    """2026-12-02: the demo shows the musician's side of its band too, «Mi parte», with the first clarinet; an existing demo
+    joins it at the next start, once."""
+    from sqlalchemy import text
+    monkeypatch.setenv("PLAYBACK_WARMUP", "0")
+    _seeded_demo()
+    signed = _signed()
+    assert signed.get("/me/bands").json()["bands"] == [{"band_id": signed.get("/bands").json()["bands"][0]["id"],
+                                                        "band": "Banda de demostración", "instrument": "clarinet.bb",
+                                                        "part_number": 1}]
+    with postgres_engine.begin() as connection:
+        connection.execute(text("delete from band_musicians"))
+    for _ in range(2):
+        assert seed_demo_content(TestClient(app), "demo@banda.org", "una contraseña larga", TODAY) == "exists"
+    assert len(signed.get("/me/bands").json()["bands"]) == 1

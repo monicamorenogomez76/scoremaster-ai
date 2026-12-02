@@ -1,16 +1,16 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, delete, false, func, select,
+from sqlalchemy import (Boolean, DateTime, and_, or_, ForeignKey, Index, Integer, String, UniqueConstraint, delete, false, func, select,
                         text, update)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from backend.application.bands import (DEFAULT_BAND_NAME, Band, BandDraft, BandMusician, Membership,
-                                       MusicianAlreadyInBand)
+from backend.application.bands import (DEFAULT_BAND_NAME, Band, BandDraft, BandMusician, Membership, MusicianAlreadyInBand,
+                                       MusicianConcert)
 from backend.infrastructure.analysis_repository import Base
 
 
@@ -186,3 +186,46 @@ class PostgresBandRepository:
                                    .where(StoredBandMusician.email == email.strip().lower())
                                    .order_by(StoredBandMusician.created_at)).all()
             return [Membership(row.ensemble_id, name, row.instrument, row.part_number) for row, name in rows]
+
+    def _musician_concerts(self, session: Session, email: str, today: date):
+        """(membership, band, concert) of each coming concert of the bands an email is in; a concert without a band is the
+        director's active band's."""
+        from backend.infrastructure.concert_repository import StoredConcert   # they import this module
+        return session.execute(select(StoredBandMusician, StoredEnsemble, StoredConcert)
+                               .join(StoredEnsemble, StoredEnsemble.id == StoredBandMusician.ensemble_id)
+                               # A concert without a band is played by the director's active band.
+                               .join(StoredConcert, or_(StoredConcert.band_id == StoredEnsemble.id,
+                                                        and_(StoredConcert.band_id.is_(None), StoredEnsemble.is_active)))
+                               .where(StoredBandMusician.email == email.strip().lower(), StoredConcert.scheduled_on >= today,
+                                      StoredConcert.user_id == StoredEnsemble.user_id)
+                               .order_by(StoredConcert.scheduled_on, StoredConcert.starts_at, StoredConcert.title)).all()
+
+    def musician_concerts(self, email: str, today: date) -> list[MusicianConcert]:
+        """The coming concerts of the musician's bands, soonest first, with the works of the director's that still exist."""
+        from backend.infrastructure.analysis_repository import StoredAnalysis
+        from backend.infrastructure.library_repository import StoredWork
+        found = []
+        with Session(self.engine) as session:
+            for musician, band, concert in self._musician_concerts(session, email, today):
+                works = []
+                for raw in concert.work_ids:
+                    work = session.get(StoredWork, UUID(str(raw)))
+                    if work is None or work.user_id != band.user_id:
+                        continue
+                    result = session.scalars(select(StoredAnalysis.result).where(StoredAnalysis.work_id == work.id,
+                                                                                 StoredAnalysis.user_id == band.user_id)
+                                             .order_by(StoredAnalysis.created_at.desc()).limit(1)).first()
+                    works.append((work.id, work.title, result))
+                found.append(MusicianConcert(concert.id, concert.title, concert.scheduled_on, concert.starts_at, concert.place,
+                                             band.name, musician.instrument, musician.part_number, tuple(works)))
+        return found
+
+    def musician_work_owner(self, email: str, concert_id: UUID, work_id: UUID, today: date) -> Optional[UUID]:
+        """The director whose work it is, when it is in the programme of a coming concert of the musician's bands."""
+        from backend.infrastructure.library_repository import StoredWork
+        with Session(self.engine) as session:
+            for _, band, concert in self._musician_concerts(session, email, today):
+                if concert.id == concert_id and str(work_id) in {str(item) for item in concert.work_ids}:
+                    work = session.get(StoredWork, work_id)
+                    return band.user_id if work is not None and work.user_id == band.user_id else None
+        return None

@@ -122,3 +122,11 @@ def test_in_production_a_musician_sees_the_band_once_the_email_is_confirmed(clie
     ana.post(f"/bands/{created['id']}/musicians", json={"email": "berta@banda.org", "instrument": "flute"})
     monkeypatch.setenv("APP_ENV", "production")
     assert berta.get("/me/bands").json() == {"bands": []}
+
+
+def test_a_director_who_plays_in_their_own_band_gets_no_notice(clients, outbox):
+    ana, _ = clients
+    created = _band(ana)
+    assert ana.post(f"/bands/{created['id']}/musicians", json={"email": "ana@banda.org", "instrument": "flute"}).status_code == 201
+    assert outbox.sent == []
+    assert len(ana.get("/me/bands").json()["bands"]) == 1

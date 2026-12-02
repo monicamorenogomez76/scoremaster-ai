@@ -69,7 +69,8 @@ try {
     await login(page);
     await page.waitForLoadState('networkidle');
     for (const [view, name] of [['summary', 'Resumen'], ['repertoire', 'Repertorio'], ['band', 'Mi banda'],
-      ['concerts', 'Conciertos'], ['rehearsal', 'Ensayos'], ['evaluation', 'Valoraciones'], ['settings', 'Configuración']]) {
+      ['concerts', 'Conciertos'], ['rehearsal', 'Ensayos'], ['parts', 'Mi parte'], ['evaluation', 'Valoraciones'],
+      ['settings', 'Configuración']]) {
       await page.locator(`[data-view-target=${view}]`).click();
       await page.locator(`[data-view=${view}]`).waitFor({ state: 'visible' });
       await page.waitForLoadState('networkidle');
@@ -176,7 +177,7 @@ try {
     if (wide > 1) violations.push(`${where} at 320 px: the page scrolls ${wide} px sideways (WCAG 1.4.10)`);
     else console.log('PASS: no sideways scroll at 320 px in ' + where);
   };
-  for (const view of ['summary', 'repertoire', 'band', 'concerts', 'rehearsal', 'evaluation', 'settings']) {
+  for (const view of ['summary', 'repertoire', 'band', 'concerts', 'rehearsal', 'parts', 'evaluation', 'settings']) {
     await narrow.locator('#mobile-menu-button').click();
     await narrow.locator(`[data-view-target=${view}]:visible`).first().click();
     await narrow.locator(`[data-view=${view}]`).waitFor({ state: 'visible' });
