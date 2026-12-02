@@ -1646,3 +1646,93 @@ def test_the_numbers_printed_at_the_foot_of_a_page_count_its_bars():
     assert printed_measures("  2  3  4\n  2  3  4\n  71  72  73  74  75\n") == 5, "the row of the bars, not the repeated counts"
     assert printed_measures("Flute 1\n120 bpm\n") is None
     assert printed_measures(" 5  9  13  17 ") is None, "one number a line is not one a bar"
+
+
+# --- long rests of a part ---------------------------------------------------------------------------------------------
+def _part_page(resting: set[int], count: int) -> bytes:
+    """A page of one part in 4/4 (divisions 2): a whole rest in the measures given, a whole note in the others."""
+    measures = []
+    for index in range(count):
+        attributes = ('<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats>'
+                      '<beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'
+                      if index == 0 else "")
+        sound = '<rest/>' if index in resting else '<pitch><step>C</step><octave>5</octave></pitch>'
+        measures.append(f'<measure number="{index + 1}">{attributes}<note>{sound}<duration>8</duration>'
+                        f'<type>whole</type></note></measure>')
+    return ('<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1">'
+            '<part-name>Part 1</part-name></score-part></part-list><part id="P1">' + "".join(measures)
+            + '</part></score-partwise>').encode()
+
+
+def _rests_of(xml: bytes) -> list[bool]:
+    from xml.etree import ElementTree as ET
+    return [all(item.find("rest") is not None for item in measure.findall("note"))
+            for measure in ET.fromstring(xml).find("part").findall("measure")]
+
+
+# «Diabolus» (2026-12-01), page 1: three lines of one part, each its own staff. Line 2 (measures 16-24) has a rest of 5
+# measures that copista read as one; line 3 (25-40) one of 13 it missed, its barline unseen, joined to the next measure.
+DIABOLUS_LINES = [(201.0, 53.0, [53.0, 145.0, 200.0, 305.0, 428.0]), (281.0, 53.0, [53.0, 325.0, 439.0]),
+                  (360.0, 53.0, [53.0, 274.0])]
+
+
+def _diabolus_words(after_thirteen: str = "41"):
+    Word = worker.Word
+    return [Word("16", 53.0, 64.0, 186.0, 11.0), Word("5", 245.0, 251.0, 188.0, 11.0), Word("3", 400.0, 406.0, 230.0, 11.0),
+            Word("25", 53.0, 64.0, 266.0, 11.0), Word("13", 139.0, 151.0, 268.0, 11.0),
+            Word(after_thirteen, 53.0, 64.0, 345.0, 11.0)]
+
+
+def test_a_long_rest_of_a_part_lasts_the_measures_printed_over_it():
+    triplet = worker.Word("3", 470.0, 476.0, 195.0, 11.0)   # over the notes of line 2, closer to the staff
+    xml = worker.with_long_rests(_part_page({2}, 10), DIABOLUS_LINES, _diabolus_words() + [triplet])
+    rests = _rests_of(xml)
+    assert len(rests) == 9 + 16 + 2, "the numbers printed at the start of the lines: 25 - 16 and 41 - 25"
+    assert rests[:9] == [False, False, True, True, True, True, True, False, False], "the rest read as one is five"
+    assert rests[9:25] == [True] * 13 + [False] * 3, "the rest copista missed comes before the measure it was joined to"
+    from xml.etree import ElementTree as ET
+    numbers = [measure.get("number") for measure in ET.fromstring(xml).find("part").findall("measure")]
+    assert numbers == [str(number) for number in range(1, 28)]
+
+
+def test_a_long_rest_the_printed_numbers_disprove_is_left_as_read():
+    xml = worker.with_long_rests(_part_page({2}, 10), DIABOLUS_LINES, _diabolus_words(after_thirteen="40"))
+    assert len(_rests_of(xml)) == 9 + 3 + 2, "16 + 9 is 25, but 25 + 3 + 13 is not 40: the third line stays as read"
+
+
+def test_without_the_next_line_s_number_only_a_rest_read_as_one_measure_is_lengthened():
+    Word = worker.Word
+    lines = [(201.0, 53.0, [53.0, 200.0, 305.0]), (281.0, 53.0, [53.0, 325.0])]
+    words = [Word("8", 245.0, 251.0, 188.0, 11.0), Word("13", 139.0, 151.0, 268.0, 11.0)]
+    assert _rests_of(worker.with_long_rests(_part_page({1}, 5), lines, words)) == [False] + [True] * 8 + [False] * 3, \
+        "the 8 over a rest is sure; the 13 over a measure of notes is not, with no number to check it"
+
+
+def test_a_score_page_is_left_as_read():
+    xml = page(2, 4, "C")
+    assert worker.with_long_rests(xml, DIABOLUS_LINES, _diabolus_words()) == xml
+
+
+def test_the_last_line_is_checked_with_the_first_number_of_the_next_page():
+    Word = worker.Word
+    lines = [(201.0, 53.0, [53.0, 200.0, 305.0])]
+    words = [Word("185", 53.0, 70.0, 186.0, 11.0), Word("8", 139.0, 145.0, 188.0, 11.0)]
+    following = [Word("3", 300.0, 306.0, 40.0, 11.0), Word("195", 53.0, 70.0, 80.0, 11.0), Word("200", 53.0, 70.0, 160.0, 11.0)]
+    assert worker.next_page_number(following, 53.0) == 195, "the page number is not where the lines start"
+    assert len(_rests_of(worker.with_long_rests(_part_page(set(), 3), lines, words, 196))) == 3 + 8, "185 + 11 is 196"
+    assert len(_rests_of(worker.with_long_rests(_part_page(set(), 3), lines, words, 195))) == 3, "185 + 11 is not 195"
+
+
+def test_each_tempo_of_a_part_goes_to_the_measure_of_its_line_it_is_over():
+    """«Diabolus» (2026-12-01): only the first staff's measures were known, so a part's page, of several lines, had more
+    measures than those and kept no tempo; the work went on at the Largo's ♩ = 50."""
+    Word = worker.Word
+    lines = [(82.0, 53.0, [53.0, 200.0, 300.0]), (166.0, 53.0, [53.0, 250.0])]
+    words = [Word("Allegretto", 210.0, 267.0, 64.6, 11.9), Word("q=", 270.0, 282.0, 63.0, 11.9),
+             Word("100", 286.0, 305.0, 64.6, 11.9),
+             Word("Allegretto", 115.0, 172.0, 150.0, 11.9), Word("q.=66", 176.0, 203.0, 150.0, 11.9)]
+    xml = worker.with_page_tempos(_part_page(set(), 5), [53.0, 200.0, 300.0], lines, words)
+    from xml.etree import ElementTree as ET
+    tempos = [(index, sound.get("tempo")) for index, measure in enumerate(ET.fromstring(xml).find("part").findall("measure"))
+              for sound in measure.iter("sound")]
+    assert tempos == [(1, "100"), (3, "99")]

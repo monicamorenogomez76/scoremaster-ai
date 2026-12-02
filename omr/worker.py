@@ -28,8 +28,8 @@ from xml.sax.saxutils import escape
 
 import httpx
 
-from omr.margin import PageText, names_at, names_by_staff, one_system, tempo_marks, page_words, split_capitals, words_of
-from omr.merge import add_instrumentation, add_tempo, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, shorten_upbeat, silent_page, staff_of
+from omr.margin import PageText, Word, names_at, names_by_staff, one_system, tempo_marks, page_words, split_capitals, words_of
+from omr.merge import add_instrumentation, add_rests, add_tempo, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, resting_measures, shorten_upbeat, silent_page, staff_of
 
 try:
     # ScoreMaster's instrument catalog (2026-10-28), checked out with the reader; an older workflow brings only omr/.
@@ -89,10 +89,14 @@ class _Copista:
             return False
         # Where each measure of the first staff starts, for the tempo marks over them (2026-11-22).
         starts: list[float] = []
+        # And of every staff, with its top and left, for the long rests of a part (2026-12-01).
+        lines: list[tuple[float, float, list[float]]] = []
 
         def measures_of(syms, staves) -> None:
             if staves:
                 starts[:] = sorted(syms[index].box[0] / PIXELS_PER_POINT for index in staves[0].bars)
+            lines[:] = [(staff.y0 / PIXELS_PER_POINT, staff.x0 / PIXELS_PER_POINT,
+                         sorted(syms[index].box[0] / PIXELS_PER_POINT for index in staff.bars)) for staff in staves]
         # A scanned part names one instrument at its top: each of its lines is a system (2026-11-23).
         single = one_part_scan(pdf_path, number)
         front._systems = whole_systems(front, alone, original=cls.systems, seen=measures_of, apart=lambda staves: single)
@@ -101,7 +105,10 @@ class _Copista:
         if found and staves(xml) == len(found):
             xml = with_names(xml, names_at(words, [(staff.y0 + staff.y1) / 2 / PIXELS_PER_POINT for staff in found],
                                            min(staff.x0 for staff in found) / PIXELS_PER_POINT))
-        return with_tempos(xml, starts, tempo_marks(words)) if words else xml
+        if not words:
+            return xml
+        following = next_page_number(page_words(pdf_path, number + 1), lines[0][1]) if lines else None
+        return with_long_rests(with_page_tempos(xml, starts, lines, words), lines, words, following)
 
 
 # copisteria draws a digital PDF's page at 300 ppi; pdftotext places its words in points.
@@ -156,6 +163,72 @@ def with_tempos(xml: bytes, starts: list[float], marks: list[tuple[float, int, f
     for left, beats_per_minute, beat_quarters in marks:
         measure = max((index for index, start in enumerate(starts) if start <= left + TEMPO_SLACK), default=0)
         xml = add_tempo(xml, beats_per_minute, beat_quarters, measure)
+    return xml
+
+
+# A long rest of a part (2026-12-01, «Diabolus»: 258 measures read of 352): copista reads «5 measures of rest» as one, or
+# misses it when it does not see its barline. The number printed over it, a little above the staff, says how long it is,
+# and the measure number printed at the start of each line checks it. Both are this far above the staff's top, in points
+# (13 and 15 in «Diabolus»); a triplet's 3 over the notes is closer (6).
+LINE_NUMBER_RISE = (9.0, 20.0)
+# The measure number of a line is printed where the staff starts, in points.
+LINE_NUMBER_SLACK = 6.0
+
+
+def next_page_number(words: list[Word], left: float) -> int | None:
+    """The measure number printed at the start of the first line of a page, where the lines start (in points)."""
+    found = sorted((word for word in words if word.text.isdigit() and abs(word.left - left) <= LINE_NUMBER_SLACK),
+                   key=lambda word: word.middle)
+    return int(found[0].text) if found else None
+
+
+def with_long_rests(xml: bytes, lines: list[tuple[float, float, list[float]]], words: list[Word],
+                    following: int | None = None) -> bytes:
+    """The page of one part, each staff a line of its own, with its long rests as many measures as they last. lines: the
+    top, left and measure starts of each staff, in points, top to bottom; following: the number of the next page's first
+    line. A rest whose line the printed measure numbers disprove stays as read; without the next line's number, only a
+    rest read as one measure is lengthened."""
+    resting = resting_measures(xml)
+    if not lines or sum(len(starts) for _, _, starts in lines) != len(resting) or _staff_counts(xml) != [1]:
+        return xml
+    plan, at = [], 0
+    for top, left, starts in lines:
+        above = [word for word in words if word.text.isdigit()
+                 and top - LINE_NUMBER_RISE[1] <= word.middle <= top - LINE_NUMBER_RISE[0]]
+        printed = next((int(word.text) for word in above if abs(word.left - left) <= LINE_NUMBER_SLACK), None)
+        rests = []
+        for word in above:
+            if abs(word.left - left) > LINE_NUMBER_SLACK and int(word.text) >= 2:
+                centre = (word.left + word.right) / 2
+                index = at + max((place for place, start in enumerate(starts) if start <= centre), default=0)
+                rests.append((index, int(word.text), resting[index]))
+        plan.append((printed, len(starts), rests))
+        at += len(starts)
+    chosen = []
+    for here, (printed, count, rests) in enumerate(plan):
+        after = plan[here + 1][0] if here + 1 < len(plan) else following
+        if printed is not None and after is not None and after > printed:
+            if after - printed == count + sum(length - 1 if read_as_one else length for _, length, read_as_one in rests):
+                chosen += rests
+        else:
+            chosen += [rest for rest in rests if rest[2]]
+    return add_rests(xml, chosen) if chosen else xml
+
+
+def with_page_tempos(xml: bytes, starts: list[float], lines: list[tuple[float, float, list[float]]],
+                     words: list[Word]) -> bytes:
+    """The page with its tempo marks. On a part's page, each line a staff of its own, each mark goes to the measure of the
+    line under it (2026-12-01, «Diabolus»: only the first staff's measures were known, and the part's pages kept no
+    tempo); elsewhere by the first staff's measures, those of the score's system."""
+    if not lines or _staff_counts(xml) != [1] or sum(len(found) for _, _, found in lines) != measure_count(xml):
+        return with_tempos(xml, starts, tempo_marks(words))
+    at, above = 0, float("-inf")
+    for top, _, found in lines:
+        # A tempo mark is printed over its line: between the line above and this one.
+        for left, beats_per_minute, beat_quarters in tempo_marks([word for word in words if above < word.middle <= top]):
+            measure = max((index for index, start in enumerate(found) if start <= left + TEMPO_SLACK), default=0)
+            xml = add_tempo(xml, beats_per_minute, beat_quarters, at + measure)
+        at, above = at + len(found), top
     return xml
 
 
