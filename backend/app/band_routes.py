@@ -3,7 +3,7 @@ owner: another user's band answers 404."""
 from datetime import date
 import logging
 import os
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -211,6 +211,7 @@ def my_bands(user: User = Depends(authenticated_user), bands: BandRepository = D
 
 # --- what a musician sees (2026-12-02) -----------------------------------------------------------------------------------
 WORK_NOT_FOUND = "La obra no está en tus próximos conciertos."
+PASSAGE_NOT_FOUND = "Ese pasaje no es de tu parte en tus próximos conciertos."
 
 
 @router.get("/me/concerts")
@@ -222,8 +223,15 @@ def my_concerts(user: User = Depends(authenticated_user), bands: BandRepository 
     return {"concerts": [{
         "concert_id": str(item.concert_id), "title": item.title, "date": item.date.isoformat(), "time": item.time,
         "place": item.place, "band": item.band, "instrument": item.instrument, "part_number": item.part_number,
-        "works": [{"work_id": str(work_id), "title": title, **musician_work(result or {}, item.instrument, item.part_number)}
-                  for work_id, title, result in item.works]} for item in found]}
+        "works": [_musician_work(item, work_id, title, result) for work_id, title, result in item.works]} for item in found]}
+
+
+def _musician_work(item, work_id, title, result) -> dict:
+    """A work of the programme as the musician sees it: their parts, and their passages with how they are doing."""
+    mine = musician_work(result or {}, item.instrument, item.part_number)
+    passages = [{**passage, "status": item.marks.get((work_id, passage["part"], passage["measure_range"]))}
+                for passage in mine["passages"]]
+    return {"work_id": str(work_id), "title": title, "parts": mine["parts"], "passages": passages}
 
 
 @router.get("/me/concerts/{concert_id}/works/{work_id}/file")
@@ -244,3 +252,43 @@ def my_work_file(concert_id: str, work_id: str, user: User = Depends(authenticat
     safe_name = "".join(character for character in file_name if character.isalnum() or character in "._- ") or "obra.musicxml"
     return Response(content=content, media_type="application/octet-stream",
                     headers={"Content-Disposition": 'attachment; filename="{}"'.format(safe_name)})
+
+
+class MarkIn(BaseModel):
+    part: str = Field(min_length=1, max_length=200)
+    measure_range: str = Field(min_length=1, max_length=40)
+    status: Optional[Literal["ready", "hard"]] = None
+
+
+@router.put("/me/concerts/{concert_id}/works/{work_id}/marks")
+def mark_passage(concert_id: str, work_id: str, body: MarkIn, user: User = Depends(authenticated_user),
+                 bands: BandRepository = Depends(get_band_repository)):
+    """«Lo tengo» (ready) or «me cuesta» (hard) on a passage of the musician's part in a coming concert; None unmarks it."""
+    email = invitation_email(user)
+    try:
+        concert, work = UUID(concert_id), UUID(work_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=PASSAGE_NOT_FOUND) from None
+    for item in (bands.musician_concerts(email, date.today()) if email else []):
+        if item.concert_id != concert:
+            continue
+        for found, _, result in item.works:
+            passages = musician_work(result or {}, item.instrument, item.part_number)["passages"]
+            if found == work and any((passage["part"], passage["measure_range"]) == (body.part, body.measure_range)
+                                     for passage in passages):
+                bands.save_mark(item.musician_id, work, body.part, body.measure_range, body.status)
+                return {"part": body.part, "measure_range": body.measure_range, "status": body.status}
+    raise HTTPException(status_code=404, detail=PASSAGE_NOT_FOUND)
+
+
+@router.get("/me/band-progress")
+def band_progress(user: User = Depends(authenticated_user), bands: BandRepository = Depends(get_band_repository)):
+    """How the musicians of the director's bands are doing with the passages of the coming concerts, by instrument."""
+    works: dict = {}
+    for mark in bands.director_marks(user.id, date.today()):
+        work = works.setdefault(mark.work_id, {"work_id": str(mark.work_id), "title": mark.work, "passages": {}})
+        passage = work["passages"].setdefault((mark.part, mark.measure_range), {
+            "part": mark.part, "measure_range": mark.measure_range, "ready": 0, "hard": 0, "musicians": []})
+        passage[mark.status] += 1
+        passage["musicians"].append({"instrument": mark.instrument, "part_number": mark.part_number, "status": mark.status})
+    return {"works": [{**work, "passages": list(work["passages"].values())} for work in works.values()]}

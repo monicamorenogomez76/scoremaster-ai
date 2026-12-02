@@ -10,6 +10,7 @@ import { RehearsalReview } from './RehearsalReview.jsx';
 import { RehearsalSheet } from './RehearsalSheet.jsx';
 import { canReview, listRehearsals, rehearsalDateText, splitRehearsals } from './rehearsals.js';
 import { t } from './i18n.js';
+import { MusicianProgress } from './MusicianProgress.jsx';
 
 const VISIBLE_OMITTED = 5;
 
@@ -132,6 +133,7 @@ export function RehearsalView({ active, hidden, onOpenBlock, reviewing, onReview
   const omitted = plan.omitted || [];
   return <View name="rehearsal" active={active} eyebrow={t('Ensayos')} title={t('Ensayos')}
     description={t('Programa las sesiones con su agenda y consulta las que ya se han hecho.')}>
+    <MusicianProgress visible={!hidden && active === 'rehearsal'} />
     <SavedRehearsals visible={!hidden && active === 'rehearsal'} editing={editing} onEdit={onEdit} onCloseEditor={onCloseEditor} onOpenBlock={onOpenBlock}
       reviewing={reviewing} onReview={onReview} onCloseReview={onCloseReview} />
     <h2 className="calculated-plan-title">{t('Plan calculado de la obra abierta')}</h2>

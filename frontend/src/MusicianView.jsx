@@ -2,10 +2,27 @@ import React, { useEffect, useState } from 'react';
 import { View } from './View.jsx';
 import { loadCatalog, musicianLabel } from './bands.js';
 import { t } from './i18n.js';
-import { loadMyConcerts, partItem, passageItem } from './musician.js';
+import { loadMyConcerts, markPassage, nextStatus, partItem, passageItem } from './musician.js';
 import { rehearsalDateText } from './rehearsals.js';
 
-// A work of the programme: the musician's critical passages, each opened at its measures, and their whole part.
+// «Lo tengo» and «me cuesta» on a passage: pressed shows the mark; pressing it again removes it.
+function PassageMark({ concert, work, passage }) {
+  const [status, setStatus] = useState(passage.status || null);
+  const [error, setError] = useState('');
+  const mark = async pressed => {
+    const wanted = nextStatus(status, pressed);
+    try { await markPassage(concert.concert_id, work.work_id, passage, wanted); setStatus(wanted); setError(''); }
+    catch (failure) { setError(failure.message); }
+  };
+  const label = t('{part} · compases {range}', { part: passage.part, range: passage.measure_range });
+  return <div className="passage-mark" role="group" aria-label={t('Cómo llevas {passage}', { passage: label })}>
+    <button type="button" className="secondary-action" aria-pressed={status === 'ready'} onClick={() => mark('ready')}>{t('Lo tengo')}</button>
+    <button type="button" className="secondary-action" aria-pressed={status === 'hard'} onClick={() => mark('hard')}>{t('Me cuesta')}</button>
+    {error && <span className="result-supporting" role="alert">{error}</span>}
+  </div>;
+}
+
+// A work of the programme: the musician's critical passages, each opened at its measures and marked, and their whole part.
 function MusicianWork({ concert, work, onOpen }) {
   return <li className="works-item">
     <div className="works-copy">
@@ -14,10 +31,11 @@ function MusicianWork({ concert, work, onOpen }) {
         ? <p className="result-supporting">{t('Tu instrumento no tiene parte en esta obra, o todavía no se ha analizado.')}</p>
         : work.passages.length === 0
           ? <p className="result-supporting">{t('Tu parte no tiene pasajes críticos.')}</p>
-          : <ul className="musician-passages">{work.passages.map(passage => <li key={passage.part + passage.measure_range}>
+          : <ul className="musician-passages">{work.passages.map(passage => <li key={passage.part + passage.measure_range} className="musician-passage">
             <button type="button" className="secondary-action" onClick={() => onOpen(concert.concert_id, passageItem(work, passage))}>
               {t('{part} · compases {range}', { part: passage.part, range: passage.measure_range })}
             </button>
+            <PassageMark concert={concert} work={work} passage={passage} />
           </li>)}</ul>}
     </div>
     {work.parts.length > 0 && <div className="works-actions">

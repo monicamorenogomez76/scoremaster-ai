@@ -179,6 +179,7 @@ def test_the_musicians_of_a_band_go_with_its_director_s_data_and_their_own(engin
     assert [item["email"] for item in directed["band_musicians"]] == ["berta@banda.org", "carla@banda.org"]
     played = zipfile.ZipFile(BytesIO(berta.get("/auth/me/data").content)).read("datos.json").decode()
     assert json.loads(played)["my_bands"][0]["band"] == "Banda de ana" and "carla@" not in played
+    assert json.loads(played)["my_passage_marks"] == []
 
 
 def test_a_musician_who_deletes_the_account_leaves_the_bands(engine):
