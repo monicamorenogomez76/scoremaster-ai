@@ -1298,9 +1298,9 @@ def _doubts(musicxml: bytes, dubious: list[tuple[int, int]]) -> list[dict]:
 
 
 def _checked_score(pages: list[tuple[bytes, str]], files: list[tuple[str, bytes]], title: str) -> tuple[bytes, str, bool, list[dict]] | None:
-    """The score checked with its parts, or None when there is no score. With a score the work is always the score's
-    (2026-11-18): its parts are asked only for the measures where the two readings differ. The log numbers the staves:
-    it never says which work was read."""
+    """The score checked with its parts, or None when there is no score. With a score the work is the score's (2026-11-18),
+    each staff playing its own parts (2026-12-02): the score orders and aligns them and fills what they lack. The log
+    numbers the staves: it never says which work was read."""
     if not pages:
         return None
     joined, _ = _score(pages, title)
@@ -1313,7 +1313,7 @@ def _checked_score(pages: list[tuple[bytes, str]], files: list[tuple[str, bytes]
         print("La partitura general no se pudo comparar con las particellas.", flush=True)
         return checked.musicxml, "score", any(at_concert_pitch(text) for _, text in pages), []
     print(f"Partitura general y particellas coinciden en el {checked.agreement:.0%} de {checked.compared} compases; "
-          f"{len(checked.dubious)} compases dudosos se toman de las particellas"
+          f"cada pentagrama suena con sus particellas; {len(checked.dubious)} compases que solo toca la partitura general son dudosos"
           + (f"; {checked.unmatched} particellas no se parecen a ningún pentagrama." if checked.unmatched else "."), flush=True)
     print(f"La obra se saca de la partitura general ({len(pages)} páginas), comprobada con {len(files)} particellas.", flush=True)
     return (checked.musicxml, "score", any(at_concert_pitch(text) for _, text in pages),

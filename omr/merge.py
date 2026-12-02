@@ -750,8 +750,11 @@ def _parts_in_order(files: list[tuple[str, bytes]], rhythms: list, unpitched_sta
 
 
 def check_with_parts(score: bytes, files: list[tuple[str, bytes]], title: str, same=None) -> Checked:
-    """The score with what its parts read: measures where they differ come from the part. A staff that several parts of one
-    instrument share (two trumpets) is compared with them together."""
+    """The score with what its parts read. Each staff of a pitched instrument with its own part plays that part, aligned
+    with the score's measures (2026-12-02, «Poble de foc»: its 27 staves a page were read far worse than the parts, with an
+    accidental wrong in a tenth to a third of the measures alike in rhythm); a staff several parts share (Flute 1-2) is
+    split into them. The score stays where no part plays and it does, said as a doubt, and in the percussion and a score
+    in C, which keep the score with the measures where the parts differ."""
     parsed = _staves(score)
     staves = [_measures(staff) for staff in parsed]
     rhythms = [[_onsets(measure) for measure in staff] for staff in staves]
@@ -766,28 +769,90 @@ def check_with_parts(score: bytes, files: list[tuple[str, bytes]], title: str, s
             # A part like no staff: the score misread it, or left it out.
             unmatched += 1
             compared += sum(1 for measure in measures if _onsets(measure))
-    dubious = []
-    for index, matched in sorted(by_staff.items()):
-        if GENERIC_STAFF.match(staff_names[index]):
-            parsed[index].partName = ", ".join(name for name, _, _ in matched)
+    # How alike score and parts attack, for the log.
+    for index, matched in by_staff.items():
         if len(matched) > 1:
-            found = _check_shared(index, matched, staves[index], rhythms[index])
-            agreed, compared, dubious = agreed + found[0], compared + found[1], dubious + found[2]
+            found = _shared_agreement(matched, rhythms[index])
+        else:
+            found = _agreement(matched[0][1], matched[0][2], rhythms[index])
+        agreed, compared = agreed + found[0], compared + found[1]
+    shifts = [_transposition(matched[0][1], staves[index], matched[0][2]) % 12
+              for index, matched in by_staff.items() if len(matched) == 1 and not unpitched_staves[index]]
+    in_c = sum(1 for shift in shifts if shift) * 2 > len(shifts)
+    written, dubious = [], []
+    for index, staff in enumerate(parsed):
+        matched = by_staff.get(index, [])
+        if matched and GENERIC_STAFF.match(staff_names[index]):
+            staff.partName = ", ".join(name for name, _, _ in matched)
+        if not matched or unpitched_staves[index] or in_c:
+            dubious += [(len(written), number) for number in _checked_in_score(matched, staves[index], rhythms[index])]
+            written.append(staff)
             continue
-        name, measures, pairs = matched[0]
-        semitones = _transposition(measures, staves[index], pairs)
-        for a, b in pairs:
-            if b is None:
-                continue
-            staff_rhythm = rhythms[index][b]
-            part_rhythm = _onsets(measures[a]) if a is not None else frozenset()
-            if not staff_rhythm and not part_rhythm:
-                continue
+        numbered = lambda item: [int(piece) if piece.isdigit() else piece for piece in re.split(r"(\d+)", item[0])]
+        shared = len(matched) > 1
+        played = set()
+        for name, measures, pairs in matched:
+            played.update(b for a, b in pairs if a is not None and b is not None and _onsets(measures[a]))
+        for order, (name, measures, pairs) in enumerate(sorted(matched, key=numbered) if shared else matched):
+            by_measure = {b: a for a, b in pairs if b is not None}
+            aligned, said = [], []
+            for b, model in enumerate(staves[index]):
+                a = by_measure.get(b)
+                plays = a is not None and bool(_onsets(measures[a]))
+                if plays or not rhythms[index][b] or (shared and (b in played or order)):
+                    aligned.append(measures[a] if a is not None else _lost_rest(model))
+                else:
+                    # Only the score plays here: its notes stay, for the director to check.
+                    aligned.append(model)
+                    said.append(b + 1)
+            part = _part(name if shared else staff.partName or name, aligned)
+            _first_attributes(part, staves[index][0])
+            dubious += [(len(written), number) for number in said]
+            written.append(part)
+    return Checked(_write(title, written), agreed / compared if compared else None, compared, dubious, unmatched)
+
+
+def _agreement(measures: list[stream.Measure], pairs, rhythm: list[frozenset]) -> tuple[int, int]:
+    """(measures alike, measures compared) of a staff and its one part, by where they attack."""
+    agreed = compared = 0
+    for a, b in pairs:
+        if b is None:
+            continue
+        part_rhythm = _onsets(measures[a]) if a is not None else frozenset()
+        if rhythm[b] or part_rhythm:
             compared += 1
-            if staff_rhythm == part_rhythm:
-                agreed += 1
-                continue
-            dubious.append((index, b + 1))
+            agreed += rhythm[b] == part_rhythm
+    return agreed, compared
+
+
+def _shared_agreement(matched: list, rhythm: list[frozenset]) -> tuple[int, int]:
+    """(measures alike, measures compared) of a staff several parts share: it attacks where any of them does."""
+    together: dict[int, frozenset] = {}
+    for _, measures, pairs in matched:
+        for a, b in pairs:
+            if a is not None and b is not None:
+                together[b] = together.get(b, frozenset()) | _onsets(measures[a])
+    found = [(written, together.get(b, frozenset())) for b, written in enumerate(rhythm)]
+    compared = [written == parts for written, parts in found if written or parts]
+    return sum(compared), len(compared)
+
+
+def _checked_in_score(matched: list, staff: list[stream.Measure], rhythm: list[frozenset]) -> list[int]:
+    """The score's staff kept, with the measures where its one part attacks otherwise taken from it; a shared staff gets
+    only the measures it leaves silent. The measure numbers said."""
+    if not matched:
+        return []
+    if len(matched) > 1:
+        return [number for _, number in _check_shared(0, matched, staff, rhythm)[2]]
+    _, measures, pairs = matched[0]
+    semitones = _transposition(measures, staff, pairs)
+    said = []
+    for a, b in pairs:
+        if b is None:
+            continue
+        part_rhythm = _onsets(measures[a]) if a is not None else frozenset()
+        if (rhythm[b] or part_rhythm) and rhythm[b] != part_rhythm:
+            said.append(b + 1)
             if a is not None:
-                _take(staves[index][b], measures[a], semitones)
-    return Checked(_write(title, parsed), agreed / compared if compared else None, compared, dubious, unmatched)
+                _take(staff[b], measures[a], semitones)
+    return said
