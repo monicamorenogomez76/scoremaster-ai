@@ -92,8 +92,20 @@ def _as_administrator(email: str):
             os.environ["ADMIN_EMAILS"] = saved
 
 
+def _demo_plays_in_its_band(client, email: str):
+    """The demo is the first clarinet of its active band (2026-12-02): «Mi parte» shows the musician's side. Once."""
+    active = next((band for band in _ok(client.get("/bands"), "las bandas")["bands"] if band["active"]), None)
+    if active is None or "clarinet.bb" not in active["profile"]:
+        return
+    path = "/bands/{}/musicians".format(active["id"])
+    if not any(item["email"] == email.strip().lower() for item in _ok(client.get(path), "los músicos")["musicians"]):
+        _ok(client.post(path, json={"email": email, "instrument": "clarinet.bb", "part_number": 1}), "la demo como músico")
+
+
 def _open_to_the_demo(client, email: str):
-    """Each draft example campaign is opened with the demo invited (also the one an earlier seed left)."""
+    """Each draft example campaign is opened with the demo invited (also the one an earlier seed left), and the demo plays
+    in its band."""
+    _demo_plays_in_its_band(client, email)
     for item in _ok(client.get("/evaluations"), "la lista de campañas")["owned"]:
         if item["title"] == DEMO_CAMPAIGN and item["status"] == "draft":
             path = "/evaluations/" + item["id"]

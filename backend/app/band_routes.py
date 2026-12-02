@@ -1,5 +1,6 @@
 """Bands of the signed-in director: several fixed templates, one active. Every query is scoped to the
 owner: another user's band answers 404."""
+from datetime import date
 import logging
 import os
 from typing import Optional
@@ -10,9 +11,12 @@ from pydantic import BaseModel, Field, field_validator
 
 from backend.application.accounts import User
 from backend.application.auth import EMAIL
+from backend.application.library import LibraryRepository
+from backend.application.musician_parts import musician_work
 from backend.application.bands import SECTION_GROUPS, Band, BandDraft, BandMusician, BandRepository, MusicianAlreadyInBand
 from backend.application.mail import Mailer
-from backend.app.dependencies import authenticated_user, get_band_repository, get_mailer, invitation_email
+from backend.app.dependencies import (authenticated_user, get_band_repository, get_library_repository, get_mailer,
+                                      invitation_email)
 from backend.app.i18n import language
 from backend.app.library_routes import valid_band_profile
 
@@ -177,7 +181,8 @@ def add_musician(band_id: str, body: MusicianIn, request: Request, tasks: Backgr
         raise HTTPException(status_code=409, detail="Ese email ya está en la banda.") from None
     if added is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    if mailer is not None:
+    # A director who plays in their own band needs no notice.
+    if mailer is not None and added.email != user.email.strip().lower():
         base_url = os.environ.get("APP_BASE_URL") or str(request.base_url)
         tasks.add_task(_send_invitation, mailer, added.email, band.draft.name, base_url,
                        language(request.headers.get("accept-language")))
@@ -202,3 +207,40 @@ def my_bands(user: User = Depends(authenticated_user), bands: BandRepository = D
     email = invitation_email(user)
     return {"bands": [{"band_id": str(item.band_id), "band": item.band, "instrument": item.instrument,
                        "part_number": item.part_number} for item in (bands.memberships(email) if email else [])]}
+
+
+# --- what a musician sees (2026-12-02) -----------------------------------------------------------------------------------
+WORK_NOT_FOUND = "La obra no está en tus próximos conciertos."
+
+
+@router.get("/me/concerts")
+def my_concerts(user: User = Depends(authenticated_user), bands: BandRepository = Depends(get_band_repository)):
+    """The coming concerts of the musician's bands; in each work, the parts of their instrument and part number and the
+    critical passages of those parts, from the director's analysis."""
+    email = invitation_email(user)
+    found = bands.musician_concerts(email, date.today()) if email else []
+    return {"concerts": [{
+        "concert_id": str(item.concert_id), "title": item.title, "date": item.date.isoformat(), "time": item.time,
+        "place": item.place, "band": item.band, "instrument": item.instrument, "part_number": item.part_number,
+        "works": [{"work_id": str(work_id), "title": title, **musician_work(result or {}, item.instrument, item.part_number)}
+                  for work_id, title, result in item.works]} for item in found]}
+
+
+@router.get("/me/concerts/{concert_id}/works/{work_id}/file")
+def my_work_file(concert_id: str, work_id: str, user: User = Depends(authenticated_user),
+                 bands: BandRepository = Depends(get_band_repository),
+                 library: LibraryRepository = Depends(get_library_repository)):
+    """The whole work, to open the musician's passages and part: only of a coming concert of their bands."""
+    email = invitation_email(user)
+    try:
+        concert, work = UUID(concert_id), UUID(work_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=WORK_NOT_FOUND) from None
+    owner = bands.musician_work_owner(email, concert, work, date.today()) if email else None
+    found = library.work_file(owner, work) if owner else None
+    if found is None:
+        raise HTTPException(status_code=404, detail=WORK_NOT_FOUND)
+    content, file_name = found
+    safe_name = "".join(character for character in file_name if character.isalnum() or character in "._- ") or "obra.musicxml"
+    return Response(content=content, media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="{}"'.format(safe_name)})

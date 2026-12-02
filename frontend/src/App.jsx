@@ -4,6 +4,7 @@ import { addTranslations, onLanguageChange, t } from './i18n.js';
 import { loadCatalog } from './bands.js';
 import { AppShell } from './AppShell.jsx';
 import { evaluationWorkFile } from './evaluations.js';
+import { musicianWorkFile } from './musician.js';
 import { saveBand } from './library.js';
 import { LoginScreen } from './LoginScreen.jsx';
 import { CookieNotice, PrivacyPolicy } from './Privacy.jsx';
@@ -126,6 +127,20 @@ export function App({ session }) {
       passage.current.failed(error.message);
     }
   };
+  // A passage or the whole part of a musician of a band: the work is the director's, fetched through the concert.
+  const musicianFiles = useRef(new Map());
+  const openMusicianPassage = async (concertId, item, wholePart = false) => {
+    const key = concertId + '/' + item.work_id;
+    workspace.passageLoading(item.label);
+    try {
+      if (!musicianFiles.current.has(key)) musicianFiles.current.set(key, await musicianWorkFile(concertId, item.work_id));
+      fullScore.current.stop();
+      await passage.current.open(item.parts, item.measure_range, item.label, { file: musicianFiles.current.get(key), wholePart });
+    } catch (error) {
+      musicianFiles.current.delete(key);
+      passage.current.failed(error.message);
+    }
+  };
   const recalculate = () => (session.getFile() ? upload.recalculate() : addWork());
   // The edited template is saved for the user's next works; this analysis already sends it.
   const updateBand = () => {
@@ -164,7 +179,7 @@ export function App({ session }) {
       onCloseRehearsal={() => setRehearsalEditing(null)}
       rehearsalReviewing={rehearsalReviewing} onReviewRehearsal={rehearsal => { setRehearsalEditing(null); setRehearsalReviewing(rehearsal); navigate('rehearsal'); }}
       onCloseReview={() => setRehearsalReviewing(null)} onUserChanged={setUser} onWorkRenamed={named => setAnalysis(previous => previous && { ...previous, data: { ...previous.data, ...named }, revision: previous.revision + 1 })} onAccountDeleted={() => { setUser(null); upload.reset(); setNotice(t('Tu cuenta y tus datos se han borrado.')); }} onBandDraftChange={setBandDraft}
-      minutes={minutes} onMinutesChange={setMinutes} onRecalculate={recalculate} onUpdateBand={updateBand} onConfirmInstruments={confirmInstruments} onBandActivated={bandActivated} onOpenWork={upload.openWork} onOpenPassage={workspace.openPassage} onOpenBlock={openBlock} onOpenEvaluationPassage={openEvaluationPassage}
+      minutes={minutes} onMinutesChange={setMinutes} onRecalculate={recalculate} onUpdateBand={updateBand} onConfirmInstruments={confirmInstruments} onBandActivated={bandActivated} onOpenWork={upload.openWork} onOpenPassage={workspace.openPassage} onOpenBlock={openBlock} onOpenEvaluationPassage={openEvaluationPassage} onOpenMusicianPassage={openMusicianPassage}
       scoreViewer={<FullScoreViewer ref={fullScore} session={session} workId={analysis?.data?.work_id}
         onSaved={() => analysis?.data?.work_id && upload.openWork(analysis.data.work_id, { navigate: false })} />} />
     <PassageDialog ref={passage} session={session} />

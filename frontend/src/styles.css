@@ -744,6 +744,7 @@ button.agenda-work { color: var(--primary); font-weight: 500; }
 .band-manager-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .band-musicians { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .band-musician-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.musician-passages { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .band-musician { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 16px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .band-musician { grid-template-columns: minmax(0, 1fr) auto; } }
 .band-select-field { display: grid; gap: 4px; font-size: .82rem; font-weight: 600; }
