@@ -1720,3 +1720,18 @@ def test_the_last_line_is_checked_with_the_first_number_of_the_next_page():
     assert worker.next_page_number(following, 53.0) == 195, "the page number is not where the lines start"
     assert len(_rests_of(worker.with_long_rests(_part_page(set(), 3), lines, words, 196))) == 3 + 8, "185 + 11 is 196"
     assert len(_rests_of(worker.with_long_rests(_part_page(set(), 3), lines, words, 195))) == 3, "185 + 11 is not 195"
+
+
+def test_each_tempo_of_a_part_goes_to_the_measure_of_its_line_it_is_over():
+    """«Diabolus» (2026-12-01): only the first staff's measures were known, so a part's page, of several lines, had more
+    measures than those and kept no tempo; the work went on at the Largo's ♩ = 50."""
+    Word = worker.Word
+    lines = [(82.0, 53.0, [53.0, 200.0, 300.0]), (166.0, 53.0, [53.0, 250.0])]
+    words = [Word("Allegretto", 210.0, 267.0, 64.6, 11.9), Word("q=", 270.0, 282.0, 63.0, 11.9),
+             Word("100", 286.0, 305.0, 64.6, 11.9),
+             Word("Allegretto", 115.0, 172.0, 150.0, 11.9), Word("q.=66", 176.0, 203.0, 150.0, 11.9)]
+    xml = worker.with_page_tempos(_part_page(set(), 5), [53.0, 200.0, 300.0], lines, words)
+    from xml.etree import ElementTree as ET
+    tempos = [(index, sound.get("tempo")) for index, measure in enumerate(ET.fromstring(xml).find("part").findall("measure"))
+              for sound in measure.iter("sound")]
+    assert tempos == [(1, "100"), (3, "99")]

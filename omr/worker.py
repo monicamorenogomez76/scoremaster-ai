@@ -108,7 +108,7 @@ class _Copista:
         if not words:
             return xml
         following = next_page_number(page_words(pdf_path, number + 1), lines[0][1]) if lines else None
-        return with_long_rests(with_tempos(xml, starts, tempo_marks(words)), lines, words, following)
+        return with_long_rests(with_page_tempos(xml, starts, lines, words), lines, words, following)
 
 
 # copisteria draws a digital PDF's page at 300 ppi; pdftotext places its words in points.
@@ -213,6 +213,23 @@ def with_long_rests(xml: bytes, lines: list[tuple[float, float, list[float]]], w
         else:
             chosen += [rest for rest in rests if rest[2]]
     return add_rests(xml, chosen) if chosen else xml
+
+
+def with_page_tempos(xml: bytes, starts: list[float], lines: list[tuple[float, float, list[float]]],
+                     words: list[Word]) -> bytes:
+    """The page with its tempo marks. On a part's page, each line a staff of its own, each mark goes to the measure of the
+    line under it (2026-12-01, «Diabolus»: only the first staff's measures were known, and the part's pages kept no
+    tempo); elsewhere by the first staff's measures, those of the score's system."""
+    if not lines or _staff_counts(xml) != [1] or sum(len(found) for _, _, found in lines) != measure_count(xml):
+        return with_tempos(xml, starts, tempo_marks(words))
+    at, above = 0, float("-inf")
+    for top, _, found in lines:
+        # A tempo mark is printed over its line: between the line above and this one.
+        for left, beats_per_minute, beat_quarters in tempo_marks([word for word in words if above < word.middle <= top]):
+            measure = max((index for index, start in enumerate(found) if start <= left + TEMPO_SLACK), default=0)
+            xml = add_tempo(xml, beats_per_minute, beat_quarters, at + measure)
+        at, above = at + len(found), top
+    return xml
 
 
 _GENERIC_PART = re.compile(r"Part \d+")
