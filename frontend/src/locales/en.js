@@ -1350,4 +1350,13 @@ export const en = {
   'Tus bandas no tienen conciertos próximos con obras.': 'Your bands have no coming concerts with works.',
   'El programa todavía no tiene obras.': 'The programme has no works yet.',
   'No se pudieron cargar tus conciertos.': 'Your concerts could not be loaded.',
+  'Cómo llevan sus pasajes los músicos': 'How the musicians are doing with their passages',
+  'le cuesta': 'finds it hard',
+  'lo tiene': 'has it',
+  '{ready} lo tienen, a {hard} les cuesta': '{ready} have it, {hard} find it hard',
+  'Cómo llevas {passage}': 'How you are doing with {passage}',
+  'Lo tengo': 'I have it',
+  'Me cuesta': 'I find it hard',
+  'No se pudo cargar cómo llevan los músicos sus pasajes.': 'How the musicians are doing with their passages could not be loaded.',
+  'No se pudo guardar cómo llevas el pasaje.': 'How you are doing with the passage could not be saved.',
 };

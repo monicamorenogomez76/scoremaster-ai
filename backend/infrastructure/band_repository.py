@@ -2,15 +2,15 @@ from datetime import date, datetime
 from typing import Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import (Boolean, DateTime, and_, or_, ForeignKey, Index, Integer, String, UniqueConstraint, delete, false, func, select,
+from sqlalchemy import (Boolean, CheckConstraint, DateTime, and_, or_, ForeignKey, Index, Integer, String, UniqueConstraint, delete, false, func, select,
                         text, update)
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID, insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from backend.application.bands import (DEFAULT_BAND_NAME, Band, BandDraft, BandMusician, Membership, MusicianAlreadyInBand,
-                                       MusicianConcert)
+                                       MusicianConcert, PassageMark)
 from backend.infrastructure.analysis_repository import Base
 
 
@@ -45,6 +45,22 @@ class StoredBandMusician(Base):
     instrument: Mapped[str] = mapped_column(String(80), nullable=False)
     part_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class StoredPassageMark(Base):
+    """How a musician is doing with a passage of their part (2026-12-02)."""
+    __tablename__ = 'passage_marks'
+    __table_args__ = (UniqueConstraint('musician_id', 'work_id', 'part', 'measure_range', name='uq_passage_marks_passage'),
+                      CheckConstraint("status in ('ready', 'hard')", name='ck_passage_marks_status'),
+                      Index('ix_passage_marks_work_id', 'work_id'))
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    musician_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('band_musicians.id', ondelete='CASCADE'),
+                                              nullable=False)
+    work_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('works.id', ondelete='CASCADE'), nullable=False)
+    part: Mapped[str] = mapped_column(String(200), nullable=False)
+    measure_range: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 def _musician(row: StoredBandMusician) -> BandMusician:
@@ -216,8 +232,11 @@ class PostgresBandRepository:
                                                                                  StoredAnalysis.user_id == band.user_id)
                                              .order_by(StoredAnalysis.created_at.desc()).limit(1)).first()
                     works.append((work.id, work.title, result))
+                marks = {(row.work_id, row.part, row.measure_range): row.status for row in session.scalars(
+                    select(StoredPassageMark).where(StoredPassageMark.musician_id == musician.id))}
                 found.append(MusicianConcert(concert.id, concert.title, concert.scheduled_on, concert.starts_at, concert.place,
-                                             band.name, musician.instrument, musician.part_number, tuple(works)))
+                                             band.name, musician.instrument, musician.part_number, tuple(works), musician.id,
+                                             marks))
         return found
 
     def musician_work_owner(self, email: str, concert_id: UUID, work_id: UUID, today: date) -> Optional[UUID]:
@@ -229,3 +248,33 @@ class PostgresBandRepository:
                     work = session.get(StoredWork, work_id)
                     return band.user_id if work is not None and work.user_id == band.user_id else None
         return None
+
+    def save_mark(self, musician_id: UUID, work_id: UUID, part: str, measure_range: str, status: Optional[str]) -> None:
+        """Marks a passage (the route checked it is the musician's), or unmarks it with None."""
+        with Session(self.engine) as session, session.begin():
+            where = (StoredPassageMark.musician_id == musician_id, StoredPassageMark.work_id == work_id,
+                     StoredPassageMark.part == part, StoredPassageMark.measure_range == measure_range)
+            if status is None:
+                session.execute(delete(StoredPassageMark).where(*where))
+                return
+            session.execute(insert(StoredPassageMark).values(id=uuid4(), musician_id=musician_id, work_id=work_id, part=part,
+                                                             measure_range=measure_range, status=status)
+                            .on_conflict_do_update(constraint='uq_passage_marks_passage',
+                                                   set_={"status": status, "updated_at": func.now()}))
+
+    def director_marks(self, user_id: UUID, today: date) -> list[PassageMark]:
+        """The marks of the musicians of the director's bands on the works of the director's coming concerts."""
+        from backend.infrastructure.concert_repository import StoredConcert
+        from backend.infrastructure.library_repository import StoredWork
+        with Session(self.engine) as session:
+            programmed = {str(work) for works in session.scalars(select(StoredConcert.work_ids).where(
+                StoredConcert.user_id == user_id, StoredConcert.scheduled_on >= today)) for work in works}
+            rows = session.execute(select(StoredPassageMark, StoredBandMusician, StoredWork.title)
+                                   .join(StoredBandMusician, StoredBandMusician.id == StoredPassageMark.musician_id)
+                                   .join(StoredEnsemble, StoredEnsemble.id == StoredBandMusician.ensemble_id)
+                                   .join(StoredWork, StoredWork.id == StoredPassageMark.work_id)
+                                   .where(StoredEnsemble.user_id == user_id, StoredWork.user_id == user_id)
+                                   .order_by(StoredWork.title, StoredPassageMark.part, StoredPassageMark.measure_range,
+                                             StoredBandMusician.instrument, StoredBandMusician.part_number)).all()
+            return [PassageMark(mark.work_id, title, mark.part, mark.measure_range, musician.instrument, musician.part_number,
+                                mark.status) for mark, musician, title in rows if str(mark.work_id) in programmed]

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { login } from './login.mjs';
+import { credentials, csrfToken, login } from './login.mjs';
 const require = createRequire(import.meta.url);
 const playwrightModule = process.env.PLAYWRIGHT_MODULE || 'playwright';
 const { chromium } = require(playwrightModule);
@@ -25,6 +25,28 @@ async function audit(page, where) {
     + item.nodes.slice(0, 3).map(node => node.target.join(' ')).join(' | '));
   violations.push(...found.map(text => `${where}: ${text}`));
   if (!found.length) console.log('PASS: no WCAG A/AA violations in ' + where);
+}
+
+// «Mi parte» (2026-12-02) is shown to a musician of a band: the account plays the clarinet in a band of its own, with a coming
+// concert of one of its works, so the view is audited with its passages and their «Lo tengo» and «Me cuesta». Once.
+async function joinAsMusician(page) {
+  const headers = { 'X-CSRF-Token': await csrfToken(page, url) };
+  const get = async path => (await page.request.get(url + path)).json();
+  const post = async (path, data) => (await page.request.post(url + path, { headers, data })).json();
+  let band = (await get('/bands')).bands.find(item => item.name === 'Banda de la auditoría');
+  if (!band) band = await post('/bands', { name: 'Banda de la auditoría', profile: { 'clarinet.bb': 2 } });
+  const musicians = (await get('/bands/' + band.id + '/musicians')).musicians;
+  if (!musicians.some(item => item.email === credentials.email)) {
+    await post('/bands/' + band.id + '/musicians', { email: credentials.email, instrument: 'clarinet.bb', part_number: 1 });
+  }
+  const [work] = (await get('/works')).works;
+  if (work && !(await get('/concerts')).concerts.some(item => item.title === 'Concierto de la auditoría')) {
+    const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    await post('/concerts', { title: 'Concierto de la auditoría', date: soon, work_ids: [work.id], band_id: band.id });
+  }
+  await page.reload();
+  await page.locator('#app-shell').waitFor({ state: 'visible' });
+  await page.locator('[data-view-target=parts]').waitFor();
 }
 
 const browser = await chromium.launch();
@@ -68,6 +90,7 @@ try {
     await audit(page, `email confirmation (${scheme})`);
     await login(page);
     await page.waitForLoadState('networkidle');
+    await joinAsMusician(page);
     for (const [view, name] of [['summary', 'Resumen'], ['repertoire', 'Repertorio'], ['band', 'Mi banda'],
       ['concerts', 'Conciertos'], ['rehearsal', 'Ensayos'], ['parts', 'Mi parte'], ['evaluation', 'Valoraciones'],
       ['settings', 'Configuración']]) {

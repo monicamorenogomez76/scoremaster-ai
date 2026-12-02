@@ -29,6 +29,7 @@ EN = {
     "Elige un instrumento de la plantilla de la banda.": "Choose an instrument of the band's instrumentation.",
     "Ese email ya está en la banda.": "That email is in the band already.",
     "La obra no está en tus próximos conciertos.": "The work is not in your coming concerts.",
+    "Ese pasaje no es de tu parte en tus próximos conciertos.": "That passage is not of your part in your coming concerts.",
     # Accounts
     "Email o contraseña incorrectos.": "Wrong email or password.",
     "Demasiados intentos. Espera unos minutos.": "Too many attempts. Wait a few minutes.",

@@ -28,6 +28,9 @@ QUERIES = {
                       "join ensembles e on e.id = m.ensemble_id where e.user_id = :user order by m.created_at",
     "my_bands": "select e.name as band, m.instrument, m.part_number, m.created_at from band_musicians m "
                 "join ensembles e on e.id = m.ensemble_id where m.email = :email order by m.created_at",
+    "my_passage_marks": "select e.name as band, w.title as work, p.part, p.measure_range, p.status, p.updated_at from passage_marks p "
+                        "join band_musicians m on m.id = p.musician_id join ensembles e on e.id = m.ensemble_id "
+                        "join works w on w.id = p.work_id where m.email = :email order by p.updated_at",
     "concerts": "select title, scheduled_on, starts_at, place, notes, schedule, created_at, updated_at from concerts "
                 "where user_id = :user order by created_at",
     "rehearsals": "select scheduled_on, starts_at, duration_minutes, place, objectives, blocks, phase, reviewed_at, review_notes, "
