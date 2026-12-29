@@ -360,3 +360,44 @@ test('a work whose parts have other measures says so while it is open', async ()
   renderer.clear();
   assert.equal(view.uneven, null);
 });
+
+// A work opens on its score, and the director may go to another tab before the score is drawn: hidden, the notation
+// cannot be measured and came out one measure per line, without the map (2026-12-29). It waits to be shown.
+test('a score loaded while its tab is hidden is drawn when the tab is shown', async () => {
+  const state = setup();
+  state.container.clientWidth = 0; state.container.clientHeight = 0;
+  await state.renderer.load();
+  assert.deepEqual(state.pages, [], 'nothing is drawn while hidden');
+  assert.equal(state.container.children.length, 0);
+  assert.equal(state.view().busy, true);
+  state.container.clientWidth = 800; state.container.clientHeight = 600;
+  state.renderer.fit();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(state.pages, ['1-4']);
+  assert.equal(state.view().busy, false);
+  assert.equal(state.view().status, 'Todas las voces · notación original · compases 1–4');
+  assert.equal(state.container.children[0].children[0].style.width, '768px');
+});
+
+test('a page hidden while it is being drawn is drawn again when shown', async () => {
+  const state = setup();
+  const original = state.container;
+  let hideDuringLoad = true;
+  const renderer = createFullScoreRenderer({
+    container: original, session: { getVersion: () => 0, loadSource: async () => '<score/>' }, nextFrame: async () => {},
+    filter: (_, instrument, range) => { state.pages.push(range); return '<page/>'; },
+    bounds: () => ({ first: 1, last: 5 }),
+    createDisplay: target => ({
+      async load() { if (hideDuringLoad) { hideDuringLoad = false; original.clientWidth = 0; } },
+      render() { const svg = new Element(); svg.attributes = { width: '1000', height: '2000' }; target.append(svg); },
+    }),
+    onChange: () => {},
+  });
+  await renderer.load();
+  assert.equal(original.children.length, 0, 'the page measured hidden is thrown away');
+  original.clientWidth = 800;
+  renderer.fit();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(state.pages, ['1-4', '1-4']);
+  assert.equal(original.children.length, 1);
+});

@@ -155,7 +155,11 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
   const scaleAt = zoom => fitScale(pageWidth(), container.clientWidth, zoom, linesOfWork() ? 0 : .75);
   const mostZoom = () => Math.max(1, MAX_SCALE / scaleAt(1));
 
+  // Hidden (another tab of the work), the notation cannot be measured: the page waits, and is drawn once shown (2026-12-29).
+  const hidden = () => !container.clientWidth;
+
   function fit() {
+    if (score?.waiting && !hidden()) { renderPage(); return; }
     if (!score?.sizes?.length || container.clientWidth <= 32 || container.clientHeight <= 32) return;
     score.zoom = Math.min(score.zoom, mostZoom());   // a line of fewer measures starts larger
     const width = pageWidth(), scale = scaleAt(score.zoom);
@@ -172,6 +176,7 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
   async function renderPage() {
     if (!score) return;
     const state = score, token = ++rendering, lines = linesOfWork();
+    state.waiting = false;
     const index = lines ? pdfPageOf(lines, state.pageStart) : 0;
     let end = lines ? (index + 1 < lines.length ? lines[index + 1] - 1 : state.last)
       : Math.min(state.pageStart + MEASURES_PER_PAGE - 1, state.last);
@@ -180,6 +185,7 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
       canPrevious: state.pageStart > state.first, canNext: end < state.last, page: label() });
     await frame();
     if (token !== rendering || state !== score) return;
+    if (hidden()) { state.waiting = true; return; }
     let staging;
     try {
       let display;
@@ -201,6 +207,7 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
         await display.load(xml);
         if (token !== rendering || state !== score) return;
         display.render();
+        if (hidden()) { state.waiting = true; return; }
         const fitting = measuresInFirstLine(display);
         if (!fitting || fitting >= end - state.pageStart + 1) break;
         if (lines) width = Math.ceil(width * count / fitting * 1.1);
