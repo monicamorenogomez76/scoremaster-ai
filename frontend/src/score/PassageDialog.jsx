@@ -8,6 +8,7 @@ import { createScoreSession } from './score-session.js';
 import { Icon, TransportBar } from './TransportBar.jsx';
 import { useTransport } from './useTransport.js';
 import { t } from '../i18n.js';
+import { printMeasureNumbers } from '../measureNumbers.js';
 
 const ZOOM = { min: .75, max: 1.5, step: .1 };
 // Beyond the last measure of any band work: the range of a whole part.
@@ -56,6 +57,7 @@ export function PassageDialog({ ref, session }) {
       drawPartNames: true, drawMeasureNumbers: true, cursorsOptions: [{ type: 3, color: '#6366f1', alpha: .25, follow: false }] });
     await renderer.load(xml);
     if (stale()) return;
+    printMeasureNumbers(renderer, xml);
     renderer.render();
     state.renderer = renderer;
     const svg = target.querySelector('svg');

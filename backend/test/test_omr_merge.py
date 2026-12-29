@@ -618,3 +618,46 @@ def test_the_upbeat_stays_short_in_the_finished_work():
     score = converter.parseData(final_musicxml(joined, None, False, "score").decode(), format="musicxml")
     assert [measure.offset for measure in score.parts[0].getElementsByClass("Measure")] == [0.0, 4.0, 8.5]
     assert [measure.number for measure in score.parts[0].getElementsByClass("Measure")] == [1, 2, 3]
+
+
+def test_the_measures_of_each_movement_carry_the_number_printed():
+    """MusicXML 4.0: number counts the work on, text is the number printed (2026-12-29, «Three Movements»)."""
+    from omr.merge import number_by_movement
+    xml = number_by_movement(page(2, 5), [1, 3])
+    root, _, measures = parts_of(xml)
+    assert [(bar.get("number"), bar.get("text")) for bar in measures[1]] == [("1", "1"), ("2", "2"), ("3", "1"), ("4", "2"), ("5", "3")]
+    assert number_by_movement(page(2, 5), []) == page(2, 5), "one movement: nothing changes"
+
+
+def empty_column_page(columns: list[list[bool]]) -> bytes:
+    """A score page: columns[j][i] says whether staff i holds anything in measure j (a half note) or nothing at all."""
+    staves = len(columns[0])
+    part_list = "".join(f'<score-part id="P{n}"><part-name>Part {n}</part-name></score-part>' for n in range(1, staves + 1))
+    body = ""
+    for n in range(staves):
+        bars = ""
+        for j, column in enumerate(columns):
+            attributes = ("<attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time>"
+                          "<clef><sign>G</sign><line>2</line></clef></attributes>" if j == 0 else "")
+            note = f"<note><pitch><step>{'CDEFG'[j]}</step><octave>5</octave></pitch><duration>4</duration><type>half</type></note>"
+            bars += f'<measure number="{j + 1}">{attributes}{note if column[n] else ""}</measure>'
+        body += f'<part id="P{n + 1}">{bars}</part>'
+    return (f'<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list>{part_list}</part-list>'
+            f"{body}</score-partwise>").encode()
+
+
+# «Three Movements for an Imaginary City» (2026-12-29): the marimba's cadenza is one measure, its line cut by dashed
+# barlines, and the other staves have nothing until its whole rest; copista made two measures of it. And a time signature
+# printed after the last barline of a page, to warn of the next one, became a measure with nothing in any staff. A
+# measure where no staff but one holds anything is not one.
+def test_a_measure_where_almost_no_staff_holds_anything_is_not_one():
+    from omr.merge import drop_empty_measures
+    cadenza = empty_column_page([[True, False, False, False], [True, True, True, True], [True, True, True, True]])
+    _, _, measures = parts_of(drop_empty_measures(cadenza))
+    assert [len(staff) for staff in measures] == [2, 2, 2, 2]
+    assert [step.text for step in measures[0][0].iter("step")] == ["C", "D"], "the cadenza's two pieces, one measure"
+    assert all(staff[0].findtext("attributes/divisions") == "2" for staff in measures), "its divisions and clef stay"
+    warning = empty_column_page([[True] * 4, [True] * 4, [False] * 4])
+    assert [len(staff) for staff in parts_of(drop_empty_measures(warning))[2]] == [2, 2, 2, 2]
+    full = empty_column_page([[True, True, False, False], [True] * 4])
+    assert drop_empty_measures(full) == full, "two staves that sound: a measure"

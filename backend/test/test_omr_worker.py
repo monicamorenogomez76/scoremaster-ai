@@ -1896,3 +1896,16 @@ def test_the_percussion_parts_are_named_by_their_part_not_by_what_they_play():
         assert [(name, len(found)) for name, found, _ in groups] == [("Percussion 3 (2 player)", 4), ("Percussion 2 (1 player)", 2)]
     finally:
         worker.catalog = saved
+
+
+def test_a_score_in_movements_numbers_each_one_from_its_first_measure():
+    """«Three Movements for an Imaginary City» (2026-12-29): each movement starts on a page headed «2. Melancholy», «3. A
+    Festive Day-Finale», and numbers its measures from 1 again. ScoreMaster counts the work on (1 to 310) and shows the
+    number printed with its movement."""
+    texts = ["Three movements\n   1. The pulse of the city\n  Allegro", "Score / 11\n 12", "Score / 27\n   2. Melancholy\n",
+             "Score / 28", "   3. A Festive Day-Finale\n 3     3"]
+    assert [worker.movement_heading(text) for text in texts] == [1, None, 2, None, 3]
+    assert worker.movement_starts(texts, [6, 6, 7, 7, 5]) == [1, 13, 27]
+    assert worker.movement_starts(texts[1:], [6, 7, 7, 5]) == [1, 7, 21], "without the first heading, the first page is I"
+    assert worker.movement_starts(["Score", "1. Allegro", "Score"], [4, 4, 4]) == [], "one movement: as before"
+    assert worker.movement_starts(["1. Allegro", "3. Finale"], [4, 4]) == [], "no movement 2: no movements"

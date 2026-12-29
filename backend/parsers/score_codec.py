@@ -44,6 +44,8 @@ def decode_score(data: bytes) -> Score:
                                      _metadata(part['metadata']))
                            for part in raw['parts']),
                      tuple(TempoMark(**mark) for mark in raw['tempo_marks']),
-                     raw['composer'])
+                     raw['composer'],
+                     # A model stored before 2026-12-29 has no movements: its work shows its measures as before.
+                     tuple(raw.get('movements', ())))
     except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError) as exc:
         raise ValueError('No es un modelo de partitura guardado.') from exc

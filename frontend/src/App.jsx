@@ -14,6 +14,7 @@ import { FullScoreViewer } from './score/FullScoreViewer.jsx';
 import { filterMusicXmlPassage } from './score/musicxml-passage.js';
 import { PassageDialog } from './score/PassageDialog.jsx';
 import { useScoreAnalysis } from './useScoreAnalysis.js';
+import { setMovements } from './measureNumbers.js';
 
 export function App({ session }) {
   // undefined while the session is checked, null when nobody is signed in.
@@ -28,6 +29,8 @@ export function App({ session }) {
   const [rehearsalReviewing, setRehearsalReviewing] = useState(null);
   // revision changes with every successful analysis so explorers restart from the top.
   const [analysis, setAnalysis] = useState(null);
+  // The measures of the open work, with their movement when it has several (2026-12-29): before its views render.
+  setMovements(analysis?.data?.movements);
   const [bandDraft, setBandDraft] = useState({});
   // Instruments confirmed by the user: part name → catalog identity (step 09).
   const [confirmations, setConfirmations] = useState({});

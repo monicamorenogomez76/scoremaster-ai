@@ -39,7 +39,17 @@ def _result(score, profile: dict, total_minutes: int) -> dict:
         # Who plays each percussion paper with the band's percussionists (2026-12-29).
         "percussion": distribute_percussion(score, profile.get("percussion")),
         "rehearsal_plan": build_rehearsal_plan(score, total_minutes, difficulty),
+        # A work in movements (2026-12-29): where each starts, to show the number printed with its movement.
+        **({"movements": movement_labels(score.movements)} if score.movements else {}),
     }
+
+
+ROMAN_NUMERALS = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII")
+
+
+def movement_labels(starts: tuple[int, ...]) -> list[dict]:
+    return [{"first": first, "label": ROMAN_NUMERALS[index] if index < len(ROMAN_NUMERALS) else str(index + 1)}
+            for index, first in enumerate(starts)]
 
 
 def learned_overrides(score, learned: dict[str, str]) -> dict[str, str]:

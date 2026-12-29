@@ -222,3 +222,18 @@ def test_a_part_with_hits_one_after_another_coincides_in_nothing():
     from backend.parsers.musicxml_parser import read_part_metadata
     found = read_part_metadata(_percussion_xml(_hit("C", instrument="A") + _hit("G", instrument="B")))["P1"]
     assert found.simultaneous_instruments is None and found.simultaneous_lines is None
+
+
+def test_a_work_in_movements_knows_where_each_one_starts(tmp_path):
+    """MusicXML 4.0 (2026-12-29, «Three Movements»): number counts the work on and text is the number printed, from 1 again
+    in each movement."""
+    measures = "".join(f'<measure number="{number}" text="{printed}"><attributes><divisions>1</divisions></attributes>'
+                       '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note></measure>'
+                       for number, printed in zip(range(1, 6), (1, 2, 1, 2, 1)))
+    path = tmp_path / "obra.musicxml"
+    path.write_text('<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1">'
+                    f'<part-name>Flute</part-name></score-part></part-list><part id="P1">{measures}</part></score-partwise>')
+    assert parse_musicxml(path).movements == (1, 3, 5)
+    plain = tmp_path / "plain.musicxml"
+    plain.write_text(path.read_text().replace(' text="1"', "").replace(' text="2"', ""))
+    assert parse_musicxml(plain).movements == (), "a work of one movement"

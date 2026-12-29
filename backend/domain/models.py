@@ -103,6 +103,9 @@ class Score:
 	parts: tuple[ScorePart, ...]
 	tempo_marks: tuple[TempoMark, ...] = ()
 	composer: Optional[str] = None
+	# The first measure of each movement, counting the work on (2026-12-29): empty for a work of one movement. The
+	# measures keep the count; the number shown is the one printed in its movement.
+	movements: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

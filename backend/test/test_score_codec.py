@@ -43,3 +43,14 @@ def test_the_stored_model_version_changes_with_what_it_keeps():
 def test_something_else_is_not_read_as_a_score():
     with pytest.raises(ValueError):
         decode_score(b"not gzip")
+
+
+def test_the_movements_read_back_and_a_model_stored_before_has_none():
+    """The first measure of each movement (2026-12-29) is kept with no new version: a model stored before has none, and
+    its work shows its measures as before."""
+    import gzip, json
+    score = Score("Obra", (), (), None, (1, 138, 190))
+    assert decode_score(encode_score(score)).movements == (1, 138, 190)
+    before = json.loads(gzip.decompress(encode_score(score)))
+    del before["movements"]
+    assert decode_score(gzip.compress(json.dumps(before).encode())).movements == ()

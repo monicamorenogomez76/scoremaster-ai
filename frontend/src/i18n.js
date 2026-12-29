@@ -2,6 +2,7 @@
 // the key of its translation, so a text not translated yet still reads in Spanish. A preference of this device,
 // like the theme; without one, the browser's language.
 import { en } from './locales/en.js';
+import { hasMovements, withMovements } from './measureNumbers.js';
 
 export const languages = [['es', 'Español'], ['en', 'English']];
 const KEY = 'scoremaster.language';
@@ -57,7 +58,11 @@ export function onLanguageChange(listener) {
 }
 
 // The text in the current language, with its {placeholders} filled from values.
+// A template that names measures: in a work in movements they are shown with their movement (2026-12-29).
+const NAMES_MEASURES = /\b(c|cc)\. \{|compás|compases/;
+
 export function t(text, values = {}) {
   const translated = dictionaries[language]?.[text] ?? text;
-  return translated.replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
+  const filled = translated.replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
+  return hasMovements() && NAMES_MEASURES.test(text) ? withMovements(filled) : filled;
 }
