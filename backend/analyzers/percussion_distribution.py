@@ -91,11 +91,15 @@ def distribute_percussion(score: Score, percussionists: Optional[int]) -> dict:
         players, sure = percussion_need(part, identity)
         together = _together(part) if players > 1 and not part.metadata.players else []
         papers.append({"part": part.name, "players": players, "sure": sure, "together": together[:MEASURES_SHOWN],
-                       "playing": _playing(part), "order": order, "assigned": players})
-    required = sum(paper["players"] for paper in papers)
+                       "playing": _playing(part), "order": order, "assigned": players,
+                       "staff": part.metadata.part_id or part.name})
+    # The instruments of one staff (a part that changes instrument, with one id) are one percussionist's from the start.
+    by_staff: dict[str, list[dict]] = {}
+    for paper in papers:
+        by_staff.setdefault(paper["staff"], []).append(paper)
+    groups = list(by_staff.values())
+    required = sum(max(paper["players"] for paper in group) for group in groups)
     available = required if percussionists is None else max(0, int(percussionists))
-
-    groups = [[paper] for paper in papers]
     needed = lambda: sum(max(paper["assigned"] for paper in group) for group in groups)
     while needed() > available:
         candidates = [(_silence(first + second, times), -index, -other, index, other)

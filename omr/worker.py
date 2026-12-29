@@ -540,6 +540,17 @@ class Catalog:
 
 catalog = Catalog()
 
+
+def changes_instrument(left: str, right: str) -> bool:
+    """Two names beside one staff that are two instruments its player takes up in turn: two percussion instruments with a
+    pitch, as the soloist's marimba and vibraphone (2026-12-29, «Three Movements for an Imaginary City»). Any other name
+    that differs is a misread."""
+    if not catalog.ready:
+        return False
+    first, second = match_instrument_name(_flats(left)).identity, match_instrument_name(_flats(right)).identity
+    return bool(first and second and first.canonical_id != second.canonical_id
+                and all(found.section == "percussion" and found.sound for found in (first, second)))
+
 # The clef a name gives: «Baritone T.C.» and «Baritone B.C.» are two parts of one instrument (treble and bass clef).
 _CLEF_MARK = re.compile(r"\b([tb])\.?\s*c\b\.?|\b(treble|bass)\s+clef\b|\bclave\s+de\s+(sol|fa)\b", re.IGNORECASE)
 
@@ -840,7 +851,7 @@ def _in_order(letters: str, word: str) -> bool:
 def same_part(left: str, right: str) -> bool:
     """Two names of one part: the same part number and one name shortening the other («Flute 1» and «Fl. 1»), or the
     same instrument and players for the catalog."""
-    left, right = _ocr_numbers(_without_title(left)), _ocr_numbers(_without_title(right))
+    left, right = (_named_once(_ocr_numbers(_without_title(name))) for name in (left, right))
     if catalog.same(left, right):
         return True
     if re.findall(r"\d+", left) != re.findall(r"\d+", right):
@@ -849,6 +860,22 @@ def same_part(left: str, right: str) -> bool:
     if not first or not second:
         return False
     return _first_word_shortens(first, second) or _first_word_shortens(second, first)
+
+
+def _named_once(name: str) -> str:
+    """A staff of two players named twice, as one name with both numbers: «Bsn.1 Bsn. 2», «Bassoon 1 Bassoon 2» and
+    «1 Euph. 2» are «Bsn. 1.2», «Bassoon 1.2» and «Euph. 1.2» (2026-12-29, «Three Movements for an Imaginary City»)."""
+    tokens = re.findall(r"\d+|[^\W\d_]+\.?", name)
+    words = [token for token in tokens if not token.isdigit()]
+    numbers = [token for token in tokens if token.isdigit()]
+    key = [word.rstrip(".").casefold() for word in words]
+    if len(numbers) == 2 and words:
+        if len(key) % 2 == 0 and key[:len(key) // 2] == key[len(key) // 2:] and tokens == (
+                words[:len(key) // 2] + numbers[:1] + words[len(key) // 2:] + numbers[1:]):
+            return " ".join(words[:len(key) // 2]) + f" {numbers[0]}.{numbers[1]}"
+        if tokens == numbers[:1] + words + numbers[1:]:
+            return " ".join(words) + f" {numbers[0]}.{numbers[1]}"
+    return name
 
 
 def _first_word_shortens(short: list[str], full: list[str]) -> bool:
@@ -1330,7 +1357,7 @@ def _score(pages: list[tuple[bytes, str]], title: str) -> tuple[bytes, list[str]
                       if found and _one_each(found)), None)
     # The names beside the staves place the staves of a page that shows fewer of them (2026-11-02).
     labels = [found or staff_labels(text, staves(xml)) for found, (xml, text) in zip(beside, pages)]
-    return join_pages([xml for xml, _ in pages], title, named, labels, same_part), named
+    return join_pages([xml for xml, _ in pages], title, named, labels, same_part, changes_instrument), named
 
 
 def printed_measures(text: str) -> int | None:

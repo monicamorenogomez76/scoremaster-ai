@@ -1896,3 +1896,34 @@ def test_the_percussion_parts_are_named_by_their_part_not_by_what_they_play():
         assert [(name, len(found)) for name, found, _ in groups] == [("Percussion 3 (2 player)", 4), ("Percussion 2 (1 player)", 2)]
     finally:
         worker.catalog = saved
+
+
+def test_a_staff_changes_instrument_only_between_two_mallet_instruments():
+    """«Three Movements for an Imaginary City» (2026-12-29): the soloist's staff says «Mar.» and, in movement II, «Vib.».
+    Another name beside a wind's staff is a misread, never a change of instrument."""
+    from backend.domain.instrument_catalog import seed_instruments
+    saved = worker.catalog
+    worker.catalog = worker.Catalog({"instruments": list(seed_instruments()), "learned": []})
+    try:
+        assert worker.changes_instrument("Mar.", "Vib.") and worker.changes_instrument("Vibraphone", "Marimba")
+        assert not worker.changes_instrument("Mar.", "Marimba"), "the same instrument"
+        assert not worker.changes_instrument("Fl.", "Ob."), "a misread wind name"
+        assert not worker.changes_instrument("Perc. 1", "Perc. 2"), "two percussion parts without a pitch"
+    finally:
+        worker.catalog = saved
+
+
+def test_a_staff_of_two_players_named_twice_is_the_staff_of_both():
+    """«Three Movements for an Imaginary City» (2026-12-29): where both bassoons play one staff, Dorico names it «Bsn.1 Bsn. 2»
+    or «Bassoon 1 Bassoon 2», and «1 Euph. 2» the euphoniums'. Those names matched no staff of the fullest page: its pages
+    were placed by clef, one staff off, and the soloist's marimba was joined to the tenor saxophones."""
+    from backend.domain.instrument_catalog import seed_instruments
+    saved = worker.catalog
+    worker.catalog = worker.Catalog({"instruments": list(seed_instruments()), "learned": []})
+    try:
+        assert worker.same_part("Bsn.1 Bsn. 2", "Bsn.1") and worker.same_part("Bassoon 1 Bassoon 2", "Bsn.1")
+        assert worker.same_part("1 Euph. 2", "Euph. 1") and worker.same_part("Trombone 1.2", "Tbn. 1 Tbn. 2")
+        assert not worker.same_part("Bsn.1 Bsn. 2", "Cl. in B♭ 1"), "another instrument"
+        assert not worker.same_part("Tbn. 1 Tbn. 2", "Tbn. 3"), "other players"
+    finally:
+        worker.catalog = saved
