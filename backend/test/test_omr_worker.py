@@ -1387,6 +1387,20 @@ def test_a_scan_s_ocr_that_runs_the_words_of_a_name_together_still_names_the_par
     assert worker.instrument_name("Cymbal A2\n" + MUSIC) == "Cymbal A2", "a capital and its number stay together"
 
 
+def test_a_scan_s_ocr_that_runs_an_instrument_into_its_key_still_names_the_part(full_catalog):
+    # «Parade of the Charioteers» (2026-12-29): the OCR reads «- Trumpetin eO -» on the second page of the trumpet in E♭,
+    # and its first page names nothing; the part came out as «Parte 22».
+    assert worker.instrument_name("'\n- Trumpetin eO -\n(Parade of Charioteers)\n" + MUSIC) == "Trumpet in E♭", "its flat read as «O»"
+    assert worker.instrument_name("Trumpet in e #\n" + MUSIC) == "Trumpet", "without a key misread"
+    assert worker.instrument_name("Trumpetin Eb\n" + MUSIC) == "Trumpet in Eb"
+    assert worker.ocr_part_name("Trumpet in e O") == "Trumpet in E♭", "the part is named with its key too"
+    assert worker.ocr_part_name("Trumpet in e #") == "Trumpet"
+    assert worker.ocr_part_name("Horn in F 1") == "Horn in F 1"
+    assert worker._page_names([(None, "- Trumpetin eO -\n" + MUSIC)])[0][0] == "Trumpet in E♭"
+    assert worker.instrument_name("Hornin F\n" + MUSIC) == "Horn in F"
+    assert worker.instrument_name("Violin I\n" + MUSIC) == "Violin I", "a violin is no «Viol in»"
+
+
 def test_the_noise_of_a_scan_s_ocr_names_no_instrument(full_catalog):
     # «Parade of the Charioteers» (2026-12-29): «2 - l'aÉdc .'f Cl|ri.{F^», the second page of the alto saxophone 2, was
     # a part of its own named «.'f Cl|ri.{F^».

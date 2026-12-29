@@ -584,6 +584,26 @@
    "rehearsal_group": "high_brass"
   },
   {
+   "id": "trumpet.eb",
+   "section": "brass",
+   "family": "trumpet",
+   "variant": "eb",
+   "transposition": "Eb",
+   "label_es": "Trompeta en Mi bemol",
+   "label_en": "E♭ Trumpet",
+   "aliases": [
+    "eb trumpet",
+    "trumpet in eb",
+    "trompeta en mib",
+    "trompeta en mi bemol",
+    "tromba in mib",
+    "es trompete",
+    "trompette en mib"
+   ],
+   "sound": "trumpet",
+   "rehearsal_group": "high_brass"
+  },
+  {
    "id": "trumpet.c",
    "section": "brass",
    "family": "trumpet",

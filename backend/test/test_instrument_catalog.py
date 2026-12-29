@@ -384,3 +384,15 @@ def test_the_chimes_abbreviated_in_a_score():
     """«Chim.» (2026-11-21, «1812»): the last staff of its score, the only name the catalog did not know."""
     assert match_instrument_name("Chim.").identity.canonical_id == "chimes"
 
+
+
+# «Parade of the Charioteers» (2026-12-29): its fourth trumpet is in E♭, a minor third above written, and was taken for one
+# in B♭, a fourth below where it sounds.
+@pytest.mark.parametrize("name", ["Trumpet in Eb", "Trumpet in E♭", "E♭ Trumpet", "Trompeta en Mib", "Trompeta en Mi bemol"])
+def test_a_trumpet_in_e_flat_is_not_one_in_b_flat(name):
+    assert match_instrument_name(name).identity.canonical_id == "trumpet.eb"
+
+
+def test_a_trumpet_in_e_flat_sounds_a_minor_third_above_written():
+    from backend.domain.instrument_transposition import instrument_shift
+    assert instrument_shift("trumpet.eb") == 3
