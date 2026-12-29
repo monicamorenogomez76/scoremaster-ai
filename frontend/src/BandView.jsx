@@ -7,6 +7,7 @@ import { needsSubstitutes } from './substitutes.js';
 import { aiConfidence, createOwnInstrument, instrumentGroups, instrumentKeys, instrumentSections, loadInstrumentSuggestions, OTHER_INSTRUMENT,
   proposeInstruments, withAiProposals,
   ownInstrumentBody, ownInstrumentForm, withSuggestions } from './instrumentCatalog.js';
+import { percussionDistribution } from './percussion.js';
 import { bandIssueText, bandStatusLabels, confirmationOptions, displayInstrumentName, instrumentLabel, unconfirmedStatusText } from './labels.js';
 import { t } from './i18n.js';
 
@@ -128,6 +129,25 @@ function InstrumentConfirmation({ items, workId, onConfirm, busy }) {
   </section>;
 }
 
+// Who plays each percussion paper of the open work (2026-12-29): a proposal, with what the score does not say for sure.
+function PercussionDistribution({ distribution }) {
+  const found = percussionDistribution(distribution, displayInstrumentName);
+  if (!found) return null;
+  return <section id="percussion-distribution" className="result-section" aria-labelledby="percussion-distribution-title">
+    <h2 id="percussion-distribution-title">{t('Reparto de la percusión')}</h2>
+    <p className="result-supporting">{t('Quién toca cada papel de percusión con los percusionistas de la plantilla. Es una propuesta: repártelos como prefieras.')}</p>
+    <ul className="result-list">{found.rows.map(row => <li key={row.who}>
+      <strong>{row.who}</strong>{': ' + row.parts}{row.note && <span className="result-supporting">{' ' + row.note}</span>}
+    </li>)}</ul>
+    {found.missing && <p className="result-supporting" role="note">{found.missing}</p>}
+    {found.free && <p className="result-supporting">{found.free}</p>}
+    {found.doubts.length > 0 && <>
+      <p><strong>{t('Dudas para el director')}</strong></p>
+      <ul className="result-list">{found.doubts.map(doubt => <li key={doubt}>{doubt}</li>)}</ul>
+    </>}
+  </section>;
+}
+
 export function BandView({ active, hidden, data, draft, onDraftChange, onUpdate, onConfirm, onBandActivated, busy }) {
   const bandFit = data?.band_fit || {};
   const requirements = bandFit.requirements || [];
@@ -168,6 +188,7 @@ export function BandView({ active, hidden, data, draft, onDraftChange, onUpdate,
               ? t('Una parte está pendiente de confirmar y no cuenta todavía.')
               : t('{count} partes están pendientes de confirmar y no cuentan todavía.', { count: unconfirmed.length })}</p>}
           </section>
+          <PercussionDistribution distribution={data.percussion} />
         </div>
       : <div id="band-content" className="view-content empty-workspace"><h2>{t('Aún no hay plantilla')}</h2><p>{t('Analiza una obra para cargar sus instrumentos y asignar músicos.')}</p></div>}
   </View>;

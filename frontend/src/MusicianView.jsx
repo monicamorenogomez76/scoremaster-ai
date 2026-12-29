@@ -3,6 +3,7 @@ import { View } from './View.jsx';
 import { loadCatalog, musicianLabel } from './bands.js';
 import { t } from './i18n.js';
 import { loadMyConcerts, markPassage, nextStatus, partItem, passageItem } from './musician.js';
+import { musicianPercussionNotes } from './percussion.js';
 import { rehearsalDateText } from './rehearsals.js';
 
 // «Lo tengo» and «me cuesta» on a passage: pressed shows the mark; pressing it again removes it.
@@ -27,7 +28,8 @@ function MusicianWork({ concert, work, onOpen }) {
   return <li className="works-item">
     <div className="works-copy">
       <h3 className="works-title">{work.title}</h3>
-      {work.parts.length === 0
+      {musicianPercussionNotes(work.percussion).map(note => <p key={note} className="result-supporting">{note}</p>)}
+      {work.percussion?.free ? null : work.parts.length === 0
         ? <p className="result-supporting">{t('Tu instrumento no tiene parte en esta obra, o todavía no se ha analizado.')}</p>
         : work.passages.length === 0
           ? <p className="result-supporting">{t('Tu parte no tiene pasajes críticos.')}</p>
