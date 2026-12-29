@@ -1846,3 +1846,24 @@ def test_a_line_of_a_part_copisteria_saw_twice_does_not_make_two_staves():
 def test_a_part_page_of_two_staves_without_a_line_seen_twice_is_left_as_it_is():
     xml = _staves_page([{2, 3, 4, 5}, {0, 1}], 6)
     assert worker.without_doubled_staves(xml, [87.3, 175.8, 263.3]) == (xml, [0, 1])
+
+
+def test_the_percussion_parts_are_named_by_their_part_not_by_what_they_play():
+    """«Poble de foc» (2026-12-29): below the title, «Percussion 2 (1 player)» and then the instruments it plays in brackets
+    over three lines; the shortest piece naming an instrument was «Susp.Cymbal, Congas) )», and the third page of
+    Percussion 3, with «Cymbal A2» written in its music, started a part of its own. Percussion 1 and 2 became one part like
+    no staff of the score."""
+    from backend.domain.instrument_catalog import seed_instruments
+    saved = worker.catalog
+    worker.catalog = worker.Catalog({"instruments": list(seed_instruments()), "learned": []})
+    try:
+        first = ("Poble de Foc\nEstampes Simfòniques\nPercussion 2 (1 player)\n( S.D., 3 Toms\nOcean Drum, W. Machine\n"
+                 "Susp.Cymbal, Congas) )\nFesta d'Interés Turístic Local\n" + MUSIC)
+        assert worker.instrument_name(first) == "Percussion 2 (1 player)"
+        third = "Poble de foc\n3\nb                         ˙.                      ˙.\nCymbal A2\n" + MUSIC
+        texts = ["Poble de Foc\nPercussion 3 (2 player)\n( B.D., Cymbal A2,\nSplash Cymbal.12\"\nBongos, Tam-Tam )\n" + MUSIC,
+                 "Poble de foc\n2\n" + MUSIC, third, "Poble de foc\n4\n" + MUSIC, first, "Poble de foc\n2\n" + MUSIC]
+        groups = worker._parts_of([(b"x", text) for text in texts])
+        assert [(name, len(found)) for name, found, _ in groups] == [("Percussion 3 (2 player)", 4), ("Percussion 2 (1 player)", 2)]
+    finally:
+        worker.catalog = saved

@@ -756,9 +756,32 @@ def part_header(text: str) -> tuple[str | None, bool]:
         if _a_name(lines[0]):
             return lines[0], False
     # «MALLET PERCUSSION» is in no catalog: the reader's list of instrument words names it too (2026-11-17).
-    named = [name for name in (_without_key_reading(_without_title(piece)) for piece in _pieces(_header(text)))
+    named = [name for name in (_without_key_reading(_without_title(piece)) for piece in _outside_brackets(_pieces(_header(text))))
              if len(name) <= 40 and (catalog.names(name) or _a_name(name)) and not name.startswith("(")]
     return (min(named, key=len) if named else None), False
+
+
+def _bracket_lists(text: str) -> list[str]:
+    """What the header of a part's first page lists in brackets: «( B.D., Cymbal A2, Splash Cymbal.12" … )»."""
+    return [" ".join(found.split()).casefold() for found in re.findall(r"\(([^()]*)\)", _header(text))]
+
+
+def _listed(name: str, lists: list[str]) -> bool:
+    """A name found in one of the lists: «Cymbal A2» in «b.d., cymbal a2, splash cymbal.12"…»."""
+    wanted = " ".join(name.split()).casefold()
+    return any(wanted in found for found in lists)
+
+
+def _outside_brackets(pieces: list[str]) -> list[str]:
+    """The pieces not inside brackets opened on an earlier line: «Percussion 2 (1 player)» and then «( S.D., 3 Toms»,
+    «Ocean Drum, W. Machine», «Susp.Cymbal, Congas) )», the instruments it plays (2026-12-29, «Poble de foc»)."""
+    found, depth = [], 0
+    for piece in pieces:
+        if depth == 0:
+            found.append(piece)
+        depth = max(0, depth + piece.count("(") - piece.count(")"))
+    # A bracket never closed is no list: the noise of a scan's text (2026-12-29, «Parade of the Charioteers»).
+    return found if depth == 0 else pieces
 
 
 def instrument_name(text: str) -> str | None:
@@ -1111,6 +1134,7 @@ def _parts_of(pages: list[tuple]) -> list[tuple[str, list[bytes], bool]]:
         return scanned
     groups: list[tuple[str, list[bytes], bool]] = []
     unnamed = False   # the last part was started by a first page without a name
+    listed: list[str] = []   # the instruments the last part plays, as its first page lists them in brackets
     for page, (name, continues) in zip(pages, _page_names(pages)):
         xml, first = page[0], len(page) > 2 and page[2]
         if first and not name:
@@ -1122,9 +1146,13 @@ def _parts_of(pages: list[tuple]) -> list[tuple[str, list[bytes], bool]]:
             unnamed = False
         # A first page starts its part unless it repeats the name, as the scan's text may misread it; a page after it follows
         # it while it names the same part.
-        elif not groups or (name and (not same_part(groups[-1][0], name) if continues else not _one_part(groups[-1][0], name))):
+        # An instrument the part plays, written in its music («Cymbal A2» in Percussion 3), is no part of its own
+        # (2026-12-29, «Poble de foc»).
+        elif not groups or (name and (not same_part(groups[-1][0], name) if continues else not _one_part(groups[-1][0], name))
+                            and not (not continues and _listed(name, listed))):
             groups.append((name or f"Parte {len(groups) + 1}", [], False))
             unnamed = False
+            listed = _bracket_lists(page[1])
         found_name, found, failed = groups[-1]
         groups[-1] = (found_name, found + ([xml] if xml is not None else []), failed or xml is None)
     return groups

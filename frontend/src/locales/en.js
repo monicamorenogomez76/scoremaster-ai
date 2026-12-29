@@ -343,6 +343,8 @@ export const en = {
   'falta menos de un minuto': 'less than a minute left',
   'queda un minuto': 'one minute left',
   'quedan unos {minutes} minutos': 'about {minutes} minutes left',
+  'En cola: hay una lectura antes que esta. Empieza sola cuando termine…': 'Queued: there is one reading before this one. It starts by itself when that one ends…',
+  'En cola: hay {count} lecturas antes que esta. Empieza sola cuando le toque…': 'Queued: there are {count} readings before this one. It starts by itself when its turn comes…',
   'En cola en GitHub: el lector arranca en un minuto o dos…': 'Queued on GitHub: the reader starts in a minute or two…',
   'Preparando el lector (copista)…': 'Preparing the reader (copista)…',
   'Leyendo la página {done} de {total}{left}…': 'Reading page {done} of {total}{left}…',

@@ -12,8 +12,6 @@ import logging
 from xml.etree import ElementTree as ET
 import os
 import re
-import secrets
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 from uuid import UUID
@@ -33,7 +31,8 @@ from backend.parsers.playback import TIMELINE_VERSION
 from backend.parsers.prepare import final_musicxml, opened_final, usable_score, usable_timeline
 from backend.parsers.reader import ONE_READING, ask_for_turn, end_turn
 from backend.parsers.score_codec import SCORE_VERSION
-from backend.application.pdf_imports import OmrDispatcher, PdfImport, PdfImportRepository
+from backend.application.pdf_imports import (STALLED_ERROR, OmrDispatcher, PdfImport, PdfImportRepository, stalled,
+                                             start_next)
 from backend.application.reading_doubts import MAX_DOUBTS, printed
 
 router = APIRouter()
@@ -45,14 +44,6 @@ MAX_PREPARED_CHARACTERS = 20 * 1024 * 1024
 # A page read by a helping machine: one page of a score of 34 staves is under 1 MB of MusicXML (2026-11-21).
 MAX_PAGE_BYTES = 4 * 1024 * 1024
 NOT_FOUND = "No se encontró la lectura del PDF."
-# A reading that stopped telling its progress, or an analysis that never ended, is given up.
-STALLED = {"queued": timedelta(minutes=30), "preparing": timedelta(minutes=30), "reading": timedelta(minutes=30),
-           "joining": timedelta(minutes=30), "analysing": timedelta(minutes=15)}
-STALLED_ERROR = {"analysing": "No se pudo analizar la obra leída. Vuelve a subir el PDF.",
-                 "queued": "El lector de PDF no respondió a tiempo. Vuelve a intentarlo.",
-                 "preparing": "El lector de PDF no respondió a tiempo. Vuelve a intentarlo.",
-                 "reading": "El lector de PDF no respondió a tiempo. Vuelve a intentarlo.",
-                 "joining": "El lector de PDF no respondió a tiempo. Vuelve a intentarlo."}
 
 
 def _sha256(token: str) -> str:
@@ -66,9 +57,17 @@ def _uuid(value: str, status: int, detail: str) -> UUID:
         raise HTTPException(status_code=status, detail=detail) from None
 
 
-def _public(found: PdfImport) -> dict:
-    return {"status": found.status, "pages_done": found.pages_done, "pages_total": found.pages_total,
-            "error": found.error, "work_id": str(found.work_id) if found.work_id else None}
+def _public(found: PdfImport, imports: PdfImportRepository) -> dict:
+    public = {"status": found.status, "pages_done": found.pages_done, "pages_total": found.pages_total,
+              "error": found.error, "work_id": str(found.work_id) if found.work_id else None}
+    if found.status == "waiting":
+        public["ahead"] = imports.ahead(found.id)
+    return public
+
+
+def _base_url(request: Request) -> str:
+    """The reader calls back on this server's public address (Render's, over https)."""
+    return os.environ.get("PUBLIC_BASE_URL") or str(request.base_url)
 
 
 @router.get("/pdf-imports/available")
@@ -104,34 +103,28 @@ def create_pdf_import(request: Request, files: list[UploadFile] = File(default=[
         if len(content) > MAX_FILE_BYTES:
             raise HTTPException(status_code=413, detail=f"Cada PDF puede tener hasta {MAX_FILE_BYTES // (1024 * 1024)} MB.")
         saved.append((name, content))
-    token = secrets.token_urlsafe(32)
     work_title = title.strip() or Path(saved[0][0]).stem
-    created = imports.create(user.id, kind, work_title, saved, _sha256(token), profile, total_minutes)
-    # The reader calls back on this server's public address (Render's, over https).
-    base = (os.environ.get("PUBLIC_BASE_URL") or str(request.base_url)).rstrip("/")
-    callback = f"{base}/omr/imports/{created.id}"
-    try:
-        dispatcher.dispatch({"kind": kind, "title": work_title, "token": token, "callback": callback,
-                             "files": [{"name": name, "url": f"{callback}/files/{position}"}
-                                       for position, (name, _) in enumerate(saved)]})
-    except Exception:
-        logger.warning("No se pudo poner en marcha el lector de PDF.", exc_info=True)
-        imports.failed(created.id, "No se pudo poner en marcha el lector de PDF.")
+    created = imports.create(user.id, kind, work_title, saved, profile, total_minutes)
+    # It goes to GitHub now if no other reading is there; otherwise it waits its turn (2026-12-29).
+    if start_next(imports, dispatcher, _base_url(request)) == created.id:
         raise HTTPException(status_code=502, detail="No se pudo poner en marcha el lector de PDF. Inténtalo de nuevo.")
     return JSONResponse(status_code=202, content={"id": str(created.id)})
 
 
 @router.get("/pdf-imports/{import_id}")
-def pdf_import_status(import_id: str, user: User = Depends(authenticated_user),
-                      imports: PdfImportRepository = Depends(get_pdf_import_repository)):
+def pdf_import_status(import_id: str, request: Request, user: User = Depends(authenticated_user),
+                      imports: PdfImportRepository = Depends(get_pdf_import_repository),
+                      dispatcher: Optional[OmrDispatcher] = Depends(get_omr_dispatcher)):
     found = imports.for_owner(user.id, _uuid(import_id, 404, NOT_FOUND))
     if found is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    limit = STALLED.get(found.status)
-    if limit and found.updated_at and datetime.now(timezone.utc) - found.updated_at > limit:
+    if stalled(found):
         imports.failed(found.id, STALLED_ERROR[found.status])
-        found = imports.for_owner(user.id, found.id)
-    return _public(found)
+    # Whoever follows a reading moves the queue: a reading lost in GitHub never sends anything back.
+    if found.status == "waiting" or stalled(found):
+        if dispatcher is not None:
+            start_next(imports, dispatcher, _base_url(request))
+    return _public(imports.for_owner(user.id, found.id), imports)
 
 
 # --- the reader in GitHub Actions: no session, only the one-time token of its job ------------------------------------
@@ -318,13 +311,23 @@ def reader_final(import_id: str, result: Result, authorization: Optional[str] = 
 
 
 @router.post("/omr/imports/{import_id}/result", status_code=202)
-def reader_result(import_id: str, result: Result, background: BackgroundTasks,
+def reader_result(import_id: str, result: Result, background: BackgroundTasks, request: Request,
                   authorization: Optional[str] = Header(default=None),
                   imports: PdfImportRepository = Depends(get_pdf_import_repository),
                   repository=Depends(get_analysis_repository), library=Depends(get_library_repository),
                   score_store=Depends(get_score_store), instruments=Depends(get_instrument_store),
-                  playback_store=Depends(get_playback_store)):
+                  playback_store=Depends(get_playback_store),
+                  dispatcher: Optional[OmrDispatcher] = Depends(get_omr_dispatcher)):
     found = _reader(import_id, authorization, imports)
+    _receive(found, result, background, imports, repository, library, score_store, instruments, playback_store)
+    # This reading has left GitHub: the next one waiting goes (2026-12-29).
+    if dispatcher is not None:
+        start_next(imports, dispatcher, _base_url(request))
+    return JSONResponse(status_code=202, content={})
+
+
+def _receive(found: PdfImport, result: Result, background: BackgroundTasks, imports, repository, library, score_store,
+             instruments, playback_store) -> None:
     finished = None
     if result.prepared and "musicxml_gz" in result.prepared:
         finished = opened_final(result.prepared, MAX_MUSICXML_CHARACTERS)
@@ -345,9 +348,8 @@ def reader_result(import_id: str, result: Result, background: BackgroundTasks,
             content = _final_musicxml(found, result, instruments)
         except ET.ParseError:
             imports.failed(found.id, "La lectura no es MusicXML válido.")
-            return JSONResponse(status_code=202, content={})
+            return
         imports.received(found.id, content)
         # music21 is slow on Render: the reader is answered at once and the work is analysed afterwards.
         background.add_task(_analyse, found, imports, repository, library, score_store, instruments, result.prepared,
                             playback_store, result.doubts)
-    return JSONResponse(status_code=202, content={})
