@@ -37,7 +37,9 @@ jobs:
       - name: Python (pip-audit)
         run: |
           pip install pip-audit
-          pip-audit -r requirements.txt
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, Pillow 13.0.0, 2026-12-22) is in ImageMath, which ScoreMaster never
+          # uses, and no fixed Pillow exists yet. Drop this --ignore-vuln once the fixed release is out.
+          pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Frontend (npm audit)
         run: npm --prefix frontend audit --omit=dev --audit-level=high
 
