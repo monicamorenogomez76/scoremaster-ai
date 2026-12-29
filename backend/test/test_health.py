@@ -142,10 +142,11 @@ def test_analyze_rejects_non_musicxml_xml_files():
 
 def test_the_tab_icon_carries_its_version():
     """2026-10-27: after the new logo was deployed the tab kept the old icon: browsers keep a page's icon apart and
-    seldom ask for the same address again. The link carries the icon's version; change it when the icon changes."""
+    seldom ask for the same address again. The link carries the icon's version; change it when the icon changes
+    (v=3: the arcs in steel, 2026-12-29)."""
     page = client.get("/").text
-    assert 'rel="icon" href="/static/brand.svg?v=2"' in page
-    assert client.get("/static/brand.svg?v=2").status_code == 200
+    assert 'rel="icon" href="/static/brand.svg?v=3"' in page
+    assert client.get("/static/brand.svg?v=3").status_code == 200
 
 
 def test_the_page_is_revalidated_and_the_fingerprinted_assets_are_kept():
