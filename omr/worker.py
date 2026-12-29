@@ -30,6 +30,7 @@ import httpx
 
 from omr.margin import PageText, Word, names_at, names_by_staff, one_system, tempo_marks, page_words, split_capitals, words_of
 from omr.merge import add_instrumentation, add_rests, add_tempo, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, resting_measures, shorten_upbeat, silent_page, staff_of
+from omr.ocr import ScanWords, placed_words
 
 try:
     # ScoreMaster's instrument catalog (2026-10-28), checked out with the reader; an older workflow brings only omr/.
@@ -78,7 +79,8 @@ class _Copista:
             cls.systems = front._systems
         # The staves of a page named one by one are one system (2026-11-21, «1812»), and each staff read takes the name
         # beside it: copisteria misses those resting, and by clef and key alone three clarinets are alike.
-        words = page_words(pdf_path, number)
+        # A scan has no text: its words are read with OCR (2026-12-29).
+        words = placed_words(pdf_path, number)
         found: list = []
 
         def alone(staves) -> bool:
@@ -107,6 +109,9 @@ class _Copista:
                                            min(staff.x0 for staff in found) / PIXELS_PER_POINT))
         if not words:
             return xml
+        # Its tempo marks, but not its long rests: the numbers OCR reads over a scanned part are not sure enough.
+        if isinstance(words, ScanWords):
+            return with_page_tempos(xml, starts, lines, words)
         following = next_page_number(page_words(pdf_path, number + 1), lines[0][1]) if lines else None
         return with_long_rests(with_page_tempos(xml, starts, lines, words), lines, words, following)
 
