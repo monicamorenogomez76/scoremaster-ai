@@ -1390,7 +1390,11 @@ def test_a_scan_s_ocr_that_runs_the_words_of_a_name_together_still_names_the_par
 def test_a_scan_s_ocr_that_runs_an_instrument_into_its_key_still_names_the_part(full_catalog):
     # «Parade of the Charioteers» (2026-12-29): the OCR reads «- Trumpetin eO -» on the second page of the trumpet in E♭,
     # and its first page names nothing; the part came out as «Parte 22».
-    assert worker.instrument_name("'\n- Trumpetin eO -\n(Parade of Charioteers)\n" + MUSIC).startswith("Trumpet in e")
+    assert worker.instrument_name("'\n- Trumpetin eO -\n(Parade of Charioteers)\n" + MUSIC) == "Trumpet", "without a key misread"
+    assert worker.instrument_name("Trumpetin Eb\n" + MUSIC) == "Trumpet in Eb"
+    assert worker.ocr_part_name("Trumpet in e O") == "Trumpet", "the part is named without the key misread too"
+    assert worker.ocr_part_name("Horn in F 1") == "Horn in F 1"
+    assert worker._page_names([(None, "- Trumpetin eO -\n" + MUSIC)])[0][0] == "Trumpet"
     assert worker.instrument_name("Hornin F\n" + MUSIC) == "Horn in F"
     assert worker.instrument_name("Violin I\n" + MUSIC) == "Violin I", "a violin is no «Viol in»"
 

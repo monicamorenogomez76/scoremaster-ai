@@ -678,7 +678,7 @@ def ocr_part_name(read: str) -> str:
     # The clef printed after the name («Baritone 𝄢») read as «9:», «6.» or «$».
     while len(fixed) > 1 and re.fullmatch(r"[$§][.:]?|[69][:.]", fixed[-1]):
         fixed.pop()
-    return " ".join(fixed).strip(" .,:;")
+    return _without_misread_key(" ".join(fixed).strip(" .,:;"))
 
 
 def one_part_scan(pdf_path: str, number: int) -> bool:
@@ -813,7 +813,15 @@ def instrument_name(text: str) -> str | None:
     """The name of the part on the page, or None; without the dashes and quotes a scan's OCR leaves around it («- Tuba'-»,
     2026-12-29, «Parade of the Charioteers»)."""
     name = part_header(text)[0]
-    return _trimmed(name, "'‘’") if name else None
+    return _without_misread_key(_trimmed(name, "'‘’")) if name else None
+
+
+def _without_misread_key(name: str) -> str:
+    """The name without a key the OCR could not read («Trumpet in e O», 2026-12-29, «Parade of the Charioteers»): a
+    musician reads «Trumpet» better than a wrong key. A key starts with its note in capitals («in F 1», «in B b 2», «in
+    Bb & F»)."""
+    found = re.fullmatch(r"(.+?)\s+in\s+(.+)", name)
+    return found.group(1) if found and not re.match(r"[A-G](?![a-z]{2})", found.group(2).strip()) else name
 
 
 def _words(name: str) -> list[str]:
@@ -1040,7 +1048,7 @@ def _page_names(pages: list[tuple]) -> list[tuple[str | None, bool]]:
     """The name and continuation of each page; a page naming another instrument between two pages of one part is theirs
     (2026-11-17: a page of the tuba read «B. Sax»). Another number of the same instrument («Flute 2») is a part of its own."""
     found = [part_header(page[1]) for page in pages]
-    found = [(_flats(name) if name else name, continues) for name, continues in found]
+    found = [(_without_misread_key(_flats(name)) if name else name, continues) for name, continues in found]
     for at in range(1, len(found) - 1):
         before, here, after = found[at - 1][0], found[at][0], found[at + 1][0]
         if before and here and after and _one_part(before, after) and not _one_part(before, here) \
