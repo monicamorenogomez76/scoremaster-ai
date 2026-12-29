@@ -36,6 +36,8 @@ QUERIES = {
     "rehearsals": "select scheduled_on, starts_at, duration_minutes, place, objectives, blocks, phase, reviewed_at, review_notes, "
                   "created_at, updated_at from rehearsals where user_id = :user order by created_at",
     "pdf_readings": "select kind, title, status, created_at, updated_at from pdf_imports where user_id = :user order by created_at",
+    # Rehearsal proposals and concert plans being calculated, kept 10 minutes after they finish (2026-12-29).
+    "plans_in_progress": "select kind, state, created_at, finished_at from plan_jobs where owner_id = :user order by seq",
     "instruments": "select label_es, label_en, section, family, created_at from instruments where owner_id = :user order by created_at",
     "instrument_names": "select name, instrument_id, created_at from instrument_names where owner_id = :user order by created_at",
     "campaigns": "select title, instructions, status, created_at, updated_at from evaluation_campaigns where owner_id = :user order by created_at",

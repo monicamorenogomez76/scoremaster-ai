@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.test.test_library_api import analyze, clients  # noqa: F401 (pytest fixture)
+from backend.test.test_library_api import analyze, clients, planned  # noqa: F401 (pytest fixture)
 
 pytestmark = pytest.mark.real_auth
 
@@ -147,8 +147,7 @@ def test_the_app_proposes_an_agenda_for_the_chosen_works_without_saving_it(clien
 
     response = ana.post("/rehearsals/proposal", json={"work_ids": [first["work_id"], second["work_id"]], "duration_minutes": 60})
 
-    assert response.status_code == 200
-    proposal = response.json()
+    proposal = planned(ana, response)
     assert proposal["blocks"][0]["type"] == "warmup" and proposal["blocks"][0]["work_title"] is None
     titles = {block["work_title"] for block in proposal["blocks"][1:]}
     assert titles == {first["title"], second["title"]}, "every block names its work"
@@ -163,6 +162,21 @@ def test_a_proposal_only_uses_the_owners_works_and_a_valid_duration(clients):
 
     assert ana.post("/rehearsals/proposal", json={"work_ids": [other], "duration_minutes": 60}).status_code == 422
     assert ana.post("/rehearsals/proposal", json={"work_ids": [work_id], "duration_minutes": 5}).status_code == 422
+
+
+def test_a_proposal_is_calculated_in_turn_and_only_its_owner_sees_it(clients):
+    """Calculated outside the request (2026-12-29): the answer says how many plans go before it."""
+    ana, berta = clients
+    work_id = analyze(ana).json()["work_id"]
+
+    response = ana.post("/rehearsals/proposal", json={"work_ids": [work_id], "duration_minutes": 60})
+
+    assert response.status_code == 202
+    job = response.json()
+    assert set(job) >= {"id", "state", "ahead"} and isinstance(job["ahead"], int)
+    assert planned(ana, response)["blocks"]
+    assert berta.get("/plan-jobs/" + job["id"]).status_code == 404
+    assert ana.get("/plan-jobs/no-es-un-id").status_code == 404
 
 
 def test_a_rehearsal_says_when_its_agenda_was_last_planned(clients):

@@ -78,6 +78,17 @@ def _ok(response, what: str) -> dict:
     return response.json() if response.content else {}
 
 
+def _planned(client, response, what: str) -> dict:
+    """A concert plan is calculated in turn outside the request (2026-12-29): the seed waits for it in its own process."""
+    from backend.app.plan_job_routes import JOBS
+    job = _ok(response, what)
+    JOBS.wait()
+    answer = _ok(client.get("/plan-jobs/" + job["id"]), what)
+    if answer.get("state") != "done":
+        raise RuntimeError("No se pudo crear {} de la demo: {}".format(what, answer.get("error")))
+    return answer["result"]
+
+
 @contextmanager
 def _as_administrator(email: str):
     """ADMIN_EMAILS with the demo only inside the seed's own process, restored afterwards."""
@@ -144,7 +155,7 @@ def _seed(client, today: date):
         "work_ids": [titles[title] for title in PROGRAMME],
         "schedule": {"weekdays": [1, 3], "time": "20:00", "duration_minutes": 90, "start_date": today.isoformat()},
     }), "el concierto")
-    plan = _ok(client.post("/concerts/{}/plan".format(concert["id"]), json={"today": today.isoformat()}), "la planificación")
+    plan = _planned(client, client.post("/concerts/{}/plan".format(concert["id"]), json={"today": today.isoformat()}), "la planificación")
     _ok(client.put("/concerts/{}/rehearsals".format(concert["id"]), json={"today": today.isoformat(), "rehearsals": [
         {"id": item["id"], "date": item["date"], "time": item["time"], "duration_minutes": item["duration_minutes"],
          "phase": item["phase"], "work_ids": item["work_ids"], "blocks": [_block(block) for block in item["blocks"]]}

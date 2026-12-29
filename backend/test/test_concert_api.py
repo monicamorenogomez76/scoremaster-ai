@@ -3,7 +3,7 @@ weekly rehearsal pattern; rehearsals belong to at most one concert and the direc
 block by block. Another user's concert answers 404."""
 import pytest
 
-from backend.test.test_library_api import analyze, clients  # noqa: F401 (pytest fixture)
+from backend.test.test_library_api import analyze, clients, planned  # noqa: F401 (pytest fixture)
 from backend.test.test_rehearsal_api import rehearsal
 
 pytestmark = pytest.mark.real_auth
@@ -132,8 +132,7 @@ def test_the_app_proposes_the_series_of_rehearsals_up_to_the_concert_without_sav
 
     response = ana.post("/concerts/" + concert_id + "/plan", json={"today": "2026-10-12"})
 
-    assert response.status_code == 200
-    plan = response.json()["rehearsals"]
+    plan = planned(ana, response)["rehearsals"]
     assert [(item["date"], item["phase"]) for item in plan] == [
         ("2026-10-13", "reading"), ("2026-10-15", "passages"), ("2026-10-20", "passages"),
         ("2026-10-22", "integration"), ("2026-10-27", "general")]
@@ -154,7 +153,7 @@ def test_after_a_review_only_the_next_unreviewed_and_not_fixed_rehearsals_are_re
     ana, _ = clients
     work_id = analyze(ana).json()["work_id"]
     concert_id = ana.post("/concerts", json=concert([work_id], date="2026-10-29", schedule=SERIES)).json()["id"]
-    plan = ana.post("/concerts/" + concert_id + "/plan", json={"today": "2026-10-12"}).json()["rehearsals"]
+    plan = planned(ana, ana.post("/concerts/" + concert_id + "/plan", json={"today": "2026-10-12"}))["rehearsals"]
     assert apply(ana, concert_id, plan, "2026-10-12").status_code == 200
     series = ana.get("/concerts/" + concert_id).json()["rehearsals"]
     assert [item["phase"] for item in series] == ["reading", "passages", "passages", "integration", "general"]
@@ -166,7 +165,7 @@ def test_after_a_review_only_the_next_unreviewed_and_not_fixed_rehearsals_are_re
     ana.put("/rehearsals/" + second["id"], json={**keep, "concert_id": concert_id, "fixed": True, "blocks": [
         {key: block[key] for key in ("title", "minutes", "work_id", "group")} for block in second["blocks"]]})
 
-    replanned = ana.post("/concerts/" + concert_id + "/plan", json={"today": "2026-10-14"}).json()
+    replanned = planned(ana, ana.post("/concerts/" + concert_id + "/plan", json={"today": "2026-10-14"}))
 
     assert [item["id"] for item in replanned["rehearsals"]] == [item["id"] for item in series[2:]]
     assert [item["phase"] for item in replanned["rehearsals"]] == ["passages", "integration", "general"]

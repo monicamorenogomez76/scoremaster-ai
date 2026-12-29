@@ -58,7 +58,7 @@ test('concerts are listed, created, planned and their series saved', async () =>
   const calls = fakeServer({
     'GET /concerts': [200, { concerts: [{ id: 'c1' }] }],
     'POST /concerts': [201, { id: 'c1' }],
-    'POST /concerts/c1/plan': [200, { rehearsals: [], kept: [] }],
+    'POST /concerts/c1/plan': [202, { id: 'j1', state: 'done', ahead: 0, result: { rehearsals: [], kept: [] } }],
     'PUT /concerts/c1/rehearsals': [200, { rehearsals: [] }],
   });
   assert.deepEqual(await listConcerts(), [{ id: 'c1' }]);
