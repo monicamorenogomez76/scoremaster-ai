@@ -217,26 +217,45 @@ class PostgresBandRepository:
                                .order_by(StoredConcert.scheduled_on, StoredConcert.starts_at, StoredConcert.title)).all()
 
     def musician_concerts(self, email: str, today: date) -> list[MusicianConcert]:
-        """The coming concerts of the musician's bands, soonest first, with the works of the director's that still exist."""
+        """The coming concerts of the musician's bands, soonest first, with the works of the director's that still exist.
+
+        Four reads whatever the programme (2026-12-29): with 40 musicians opening the page at once on Render's tenth of a
+        CPU, one read per work took seconds. Of each analysis only what the musician's page uses travels: its parts and
+        its critical passages and the percussion distribution, not the whole result."""
         from backend.infrastructure.analysis_repository import StoredAnalysis
         from backend.infrastructure.library_repository import StoredWork
-        found = []
         with Session(self.engine) as session:
-            for musician, band, concert in self._musician_concerts(session, email, today):
-                works = []
+            rows = self._musician_concerts(session, email, today)
+            if not rows:
+                return []
+            wanted = {UUID(str(raw)) for _, _, concert in rows for raw in concert.work_ids}
+            works = {work_id: (title, owner) for work_id, title, owner in session.execute(
+                select(StoredWork.id, StoredWork.title, StoredWork.user_id).where(StoredWork.id.in_(wanted)))}
+            latest = session.execute(
+                select(StoredAnalysis.work_id, StoredAnalysis.user_id, StoredAnalysis.result['instruments'],
+                       StoredAnalysis.result['difficulty']['critical_passages'], StoredAnalysis.result['percussion'])
+                .where(StoredAnalysis.work_id.in_(works))
+                .order_by(StoredAnalysis.work_id, StoredAnalysis.user_id, StoredAnalysis.created_at.desc())
+                .distinct(StoredAnalysis.work_id, StoredAnalysis.user_id)).all()
+            results = {(work_id, owner): {"instruments": instruments, "difficulty": {"critical_passages": passages},
+                                          **({"percussion": percussion} if percussion is not None else {})}
+                       for work_id, owner, instruments, passages, percussion in latest}
+            musicians = {musician.id for musician, _, _ in rows}
+            marks: dict = {musician: {} for musician in musicians}
+            for row in session.scalars(select(StoredPassageMark).where(StoredPassageMark.musician_id.in_(musicians))):
+                marks[row.musician_id][(row.work_id, row.part, row.measure_range)] = row.status
+            found = []
+            for musician, band, concert in rows:
+                programme = []
                 for raw in concert.work_ids:
-                    work = session.get(StoredWork, UUID(str(raw)))
-                    if work is None or work.user_id != band.user_id:
+                    work_id = UUID(str(raw))
+                    title, owner = works.get(work_id, (None, None))
+                    if owner is None or owner != band.user_id:
                         continue
-                    result = session.scalars(select(StoredAnalysis.result).where(StoredAnalysis.work_id == work.id,
-                                                                                 StoredAnalysis.user_id == band.user_id)
-                                             .order_by(StoredAnalysis.created_at.desc()).limit(1)).first()
-                    works.append((work.id, work.title, result))
-                marks = {(row.work_id, row.part, row.measure_range): row.status for row in session.scalars(
-                    select(StoredPassageMark).where(StoredPassageMark.musician_id == musician.id))}
+                    programme.append((work_id, title, results.get((work_id, owner))))
                 found.append(MusicianConcert(concert.id, concert.title, concert.scheduled_on, concert.starts_at, concert.place,
-                                             band.name, musician.instrument, musician.part_number, tuple(works), musician.id,
-                                             marks))
+                                             band.name, musician.instrument, musician.part_number, tuple(programme), musician.id,
+                                             marks[musician.id]))
         return found
 
     def musician_work_owner(self, email: str, concert_id: UUID, work_id: UUID, today: date) -> Optional[UUID]:

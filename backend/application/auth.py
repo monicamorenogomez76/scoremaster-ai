@@ -223,11 +223,11 @@ class AuthService:
     def current(self, token: str) -> Optional[tuple[User, StoredSession]]:
         if not token:
             return None
-        session = self.accounts.session_by_token_hash(token_hash(token))
-        if session is None or session.expires_at <= self.clock():
+        found = self.accounts.session_with_user(token_hash(token))
+        if found is None or found[0].expires_at <= self.clock():
             return None
-        user = self.accounts.user_by_id(session.user_id)
-        return (user, session) if user else None
+        session, user = found
+        return user, session
 
     def logout(self, token: str) -> None:
         current = self.current(token)
