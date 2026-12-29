@@ -27,3 +27,25 @@ test('a measure of a work in movements is shown with its movement', () => {
   }
   assert.equal(t('{kind} (c. {measure})', { kind: 'Cadencia', measure: 149 }), 'Cadencia (c. 149)', 'one movement: as before');
 });
+
+test('the score drawn numbers each movement from 1, as printed in the MusicXML', async () => {
+  const { printMeasureNumbers } = await import('../../../frontend/src/measureNumbers.js');
+  const measure = number => ({ MeasureNumberXML: number, getPrintedMeasureNumber() { return this.MeasureNumberXML; } });
+  const display = { Sheet: { SourceMeasures: [measure(137), measure(138), measure(149)] } };
+  const xml = '<part id="P1"><measure number="137" text="137"></measure><measure number="138" text="1"></measure>'
+    + '<measure text="12" number="149"></measure></part><part id="P2"><measure number="137" text="99"></measure></part>';
+  printMeasureNumbers(display, xml);
+  assert.deepEqual(display.Sheet.SourceMeasures.map(found => found.getPrintedMeasureNumber()), [137, 1, 12]);
+  assert.deepEqual(display.Sheet.SourceMeasures.map(found => found.MeasureNumberXML), [137, 138, 149],
+    'the count of the work stays: the viewer finds its measures by it');
+  const plain = { Sheet: { SourceMeasures: [measure(149)] } };
+  printMeasureNumbers(plain, '<part id="P1"><measure number="149"></measure></part>');
+  assert.equal(plain.Sheet.SourceMeasures[0].getPrintedMeasureNumber(), 149, 'one movement: as before');
+});
+
+test('each work of a musician shows its measures with its own movements', async () => {
+  const { withMovementsOf } = await import('../../../frontend/src/measureNumbers.js');
+  setLanguage('es');
+  assert.equal(withMovementsOf(movements, () => t('compases {range}', { range: '149-150' })), 'II, compases 12-13');
+  assert.equal(t('compases {range}', { range: '149-150' }), 'compases 149-150', 'the next work, without movements');
+});

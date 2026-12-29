@@ -31,3 +31,27 @@ export function withMovements(text) {
     return `${before}${word} ${list.replace(/\d+/g, value => `${movementOf(Number(value)).label}, ${printed(Number(value))}`)}`;
   });
 }
+
+// The texts of one work with its movements: a musician sees the works of a concert one after another.
+export function withMovementsOf(list, show) {
+  const before = movements;
+  setMovements(list);
+  try { return show(); } finally { movements = before; }
+}
+
+// The score drawn by OpenSheetMusicDisplay shows the number printed, as the paper does: in a work in movements the MusicXML
+// writes it in each measure's text (MusicXML 4.0), from 1 again in each movement. Its measures keep the count of the work
+// (MeasureNumberXML), by which the viewer finds them; only the number drawn changes.
+export function printMeasureNumbers(display, xml) {
+  const firstPart = String(xml || '').split(/<part\b/)[1] || '';
+  const printed = new Map();
+  for (const [tag] of firstPart.matchAll(/<measure\b[^>]*>/g)) {
+    const number = tag.match(/\snumber="(\d+)"/), text = tag.match(/\stext="(\d+)"/);
+    if (number && text) printed.set(Number(number[1]), Number(text[1]));
+  }
+  if (!printed.size) return;
+  for (const measure of display?.Sheet?.SourceMeasures || []) {
+    const found = printed.get(Number(measure.MeasureNumberXML));
+    if (found !== undefined) measure.getPrintedMeasureNumber = () => found;
+  }
+}

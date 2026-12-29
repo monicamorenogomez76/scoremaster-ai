@@ -29,7 +29,7 @@ from xml.sax.saxutils import escape
 import httpx
 
 from omr.margin import PageText, Word, names_at, names_by_staff, one_system, tempo_marks, page_words, split_capitals, words_of
-from omr.merge import add_instrumentation, add_rests, add_tempo, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, number_by_movement, resting_measures, shorten_upbeat, silent_page, staff_of
+from omr.merge import add_instrumentation, add_rests, add_tempo, check_with_parts, combine_parts, drop_empty_measures, fill_lost_rests, join_pages, measure_count, number_by_movement, resting_measures, shorten_upbeat, silent_page, staff_of
 from omr.ocr import ScanWords, placed_words
 
 try:
@@ -1301,6 +1301,8 @@ def _one_each(names: list[str]) -> bool:
 def _score(pages: list[tuple[bytes, str]], title: str) -> tuple[bytes, list[str] | None]:
     """The score's pages joined, its staves named after the instruments written beside them on its first page when
     there is one name per staff."""
+    # A cadenza cut by dashed barlines is one measure; a time signature after a page's last barline, none (2026-12-29).
+    pages = [(drop_empty_measures(xml), text) for xml, text in pages]
     # The name beside each staff, read with its place (2026-11-21): a name under a brace covers several staves; on a page
     # without clefs in its text, the names copisteria's staves took from their place («1812»).
     beside = [names_by_staff(words_of(text), staves(xml)) or names_in(xml) for xml, text in pages]

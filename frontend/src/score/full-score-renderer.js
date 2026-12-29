@@ -2,6 +2,7 @@ import { highlightMeasure } from './playback-guide.js';
 import { applyEdits, figureOf, keyChange, mergeEdits } from './note-edits.js';
 import { pitchLabel } from '../noteCorrections.js';
 import { t } from '../i18n.js';
+import { printMeasureNumbers } from '../measureNumbers.js';
 
 export const MEASURES_PER_PAGE = 4;
 const CURSOR = [{ type: 3, color: '#6366f1', alpha: .25, follow: false }];
@@ -213,6 +214,7 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
           drawPartNames: true, drawMeasureNumbers: true, cursorsOptions: CURSOR, ...(lines ? { stretchLastSystemLine: true } : {}) });
         await display.load(xml);
         if (token !== rendering || state !== score) return;
+        printMeasureNumbers(display, xml);
         display.render();
         if (hidden()) { state.waiting = true; return; }
         const fitting = measuresInFirstLine(display);

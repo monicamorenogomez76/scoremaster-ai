@@ -47,4 +47,7 @@ def musician_work(result: dict, instrument: str, part_number: Optional[int]) -> 
     found = {"parts": parts, "passages": sorted(passages, key=_first_measure)}
     if group:
         found["percussion"] = {key: group[key] for key in ("shares_with", "changes", "free")}
+    # A work in movements (2026-12-29): the musician sees its measures as the director does, «II, c. 12».
+    if result.get("movements"):
+        found["movements"] = result["movements"]
     return found

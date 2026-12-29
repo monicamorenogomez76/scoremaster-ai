@@ -239,6 +239,48 @@ def join_pages(pages: list[bytes], title: str, names: list[str] | None = None, l
     return _write(title, parts)
 
 
+# A page of a score, for a measure where almost no staff holds anything.
+EMPTY_COLUMN_STAVES = 3
+
+
+def drop_empty_measures(xml: bytes) -> bytes:
+    """A page of a score without the measures where no staff but one holds anything (2026-12-29, «Three Movements for an
+    Imaginary City»): a cadenza's line cut by dashed barlines, the other staves silent until its whole rest, joins the
+    measure that follows; a time signature printed after a page's last barline, to warn of the next page, is no measure.
+    What such a measure has (the soloist's notes, the first measure's divisions and clef) goes to the next one."""
+    from xml.etree import ElementTree
+    root = ElementTree.fromstring(xml)
+    parts = [part for part in root.findall("part")]
+    measures = [part.findall("measure") for part in parts]
+    count = max((len(found) for found in measures), default=0)
+    if len(parts) < EMPTY_COLUMN_STAVES or count < 2 or any(len(found) != count for found in measures):
+        return xml
+    # A <forward> alone is copista filling the measure to its meter: nothing there.
+    holding = lambda measure: measure.find("note") is not None
+    empty = [index for index in range(count)
+             if sum(1 for found in measures if holding(found[index])) <= max(1, len(parts) // 10)]
+    if not empty or len(empty) == count:
+        return xml
+    for index in reversed(empty):
+        for part, found in zip(parts, measures):
+            measure = found[index]
+            kept = [other for other in range(count) if other not in empty]
+            after = next((other for other in kept if other > index), None)
+            if after is not None:
+                for place, child in enumerate(list(measure)):
+                    found[after].insert(place, child)
+            elif holding(measure):
+                before = found[max(other for other in kept if other < index)]
+                for child in list(measure):
+                    if child.tag != "attributes":
+                        before.append(child)
+            part.remove(measure)
+    for part in parts:
+        for number, measure in enumerate(part.findall("measure"), 1):
+            measure.set("number", str(number))
+    return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ElementTree.tostring(root, encoding="utf-8")
+
+
 def number_by_movement(xml: bytes, starts: list[int]) -> bytes:
     """Each measure with the number printed in its movement (2026-12-29, «Three Movements for an Imaginary City»): starts,
     the first measure of each movement counting the work on. MusicXML 4.0 keeps that count in number and the number

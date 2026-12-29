@@ -13,3 +13,12 @@ def test_the_analysis_says_where_each_movement_starts():
     assert _result(work((1, 3, 5)), {}, 30)["movements"] == [{"first": 1, "label": "I"}, {"first": 3, "label": "II"},
                                                            {"first": 5, "label": "III"}]
     assert "movements" not in _result(work(), {}, 30), "a work of one movement: the analysis is as before"
+
+
+def test_a_musician_sees_the_movements_of_each_work():
+    from backend.application.musician_parts import musician_work
+    result = {"instruments": [{"part": "Flute", "canonical_id": "flute", "status": "resolved"}], "difficulty": {},
+              "movements": [{"first": 1, "label": "I"}, {"first": 3, "label": "II"}]}
+    assert musician_work(result, "flute", None)["movements"] == result["movements"]
+    del result["movements"]
+    assert "movements" not in musician_work(result, "flute", None), "a work of one movement: as before"
