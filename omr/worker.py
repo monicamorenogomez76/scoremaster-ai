@@ -102,6 +102,14 @@ class _Copista:
         front._systems = whole_systems(front, alone, original=cls.systems, seen=measures_of, apart=lambda staves: single)
         png = page_image(pdf_path, number, out_dir, extract=lambda *place: from_pdf(place[0], place[1], Path(place[2])))
         xml = transcribe(png, cls.model).encode("utf-8")
+        if lines:
+            joined, kept = without_doubled_staves(xml, [top for top, _, _ in lines])
+            if joined is not xml:
+                print(f"Página {number}: {len(lines) - len(kept)} pentagramas vistos dos veces se unen.", flush=True)
+                xml = joined
+                if len(found) == len(lines):
+                    found[:] = [found[index] for index in kept]
+                lines[:] = [lines[index] for index in kept]
         if found and staves(xml) == len(found):
             xml = with_names(xml, names_at(words, [(staff.y0 + staff.y1) / 2 / PIXELS_PER_POINT for staff in found],
                                            min(staff.x0 for staff in found) / PIXELS_PER_POINT))
@@ -174,6 +182,42 @@ LINE_NUMBER_RISE = (9.0, 20.0)
 # The measure number of a line is printed where the staff starts, up to this far after it, in points (0 in «Diabolus», 9 in
 # «Poble de foc»); the number of a rest is printed over its measure, further on.
 LINE_NUMBER_SLACK = 15.0
+
+
+# Two staves found this close, in points, are one staff seen twice (2026-12-29, «Parade of the Charioteers»: on a tilted
+# scan copisteria found five staves of each page of its score twice, a point apart, and each copy read part of the
+# measures). The staves of a score are some 35 points apart.
+DOUBLED_STAFF = 4.0
+
+
+def without_doubled_staves(xml: bytes, tops: list[float]) -> tuple[bytes, list[int]]:
+    """The page with each staff copisteria saw twice as one: a measure where the first copy only rests takes the second
+    copy's. tops: the top of each staff, in points, top to bottom. Returns the page and the staves kept, by their place;
+    the page as read when its staves and the places do not agree."""
+    every = list(range(len(tops)))
+    doubled = {index for index in range(1, len(tops)) if tops[index] - tops[index - 1] <= DOUBLED_STAFF}
+    if not doubled or _staff_counts(xml) != [1] * len(tops):
+        return xml, list(range(len(_staff_counts(xml))))
+    root = ElementTree.fromstring(xml)
+    parts, entries = root.findall("part"), root.find("part-list").findall("score-part")
+
+    def sounds(measure) -> bool:
+        return any(item.find("rest") is None for item in measure.findall("note"))
+    kept = [index for index in every if index not in doubled]
+    for index in sorted(doubled):
+        own = max(at for at in kept if at < index)
+        for measure, copy in zip(parts[own].findall("measure"), parts[index].findall("measure")):
+            if sounds(copy) and not sounds(measure):
+                for item in [item for item in measure if item.tag in ("note", "backup", "forward")]:
+                    measure.remove(item)
+                at = next((place for place, item in enumerate(measure) if item.tag == "barline" and item.get("location") != "left"),
+                          len(measure))
+                for item in [item for item in copy if item.tag in ("note", "backup", "forward")]:
+                    measure.insert(at, item)
+                    at += 1
+        root.remove(parts[index])
+        root.find("part-list").remove(entries[index])
+    return ElementTree.tostring(root, encoding="utf-8", xml_declaration=True), kept
 
 
 def next_page_number(words: list[Word], left: float) -> int | None:

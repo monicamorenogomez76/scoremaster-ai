@@ -1756,3 +1756,43 @@ def test_each_tempo_of_a_part_goes_to_the_measure_of_its_line_it_is_over():
     tempos = [(index, sound.get("tempo")) for index, measure in enumerate(ET.fromstring(xml).find("part").findall("measure"))
               for sound in measure.iter("sound")]
     assert tempos == [(1, "100"), (3, "99")]
+
+
+def _staves_page(plays: list[set[int]], count: int) -> bytes:
+    """A page of one staff per part, in 4/4: each part sounds a whole note in the measures given and rests in the others."""
+    part_list, body = "", ""
+    for number, sounding in enumerate(plays, 1):
+        part_list += f'<score-part id="P{number}"><part-name>Part {number}</part-name></score-part>'
+        measures = []
+        for index in range(count):
+            attributes = ('<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats>'
+                          '<beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'
+                          if index == 0 else "")
+            sound = f'<pitch><step>{"CDEFGAB"[number % 7]}</step><octave>5</octave></pitch>' if index in sounding else '<rest/>'
+            measures.append(f'<measure number="{index + 1}">{attributes}<note>{sound}<duration>8</duration>'
+                            f'<type>whole</type></note></measure>')
+        body += f'<part id="P{number}">{"".join(measures)}</part>'
+    return (f'<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list>{part_list}</part-list>'
+            f'{body}</score-partwise>').encode()
+
+
+def _sounding(xml: bytes) -> list[list[str | None]]:
+    from xml.etree import ElementTree as ET
+    return [[measure.findtext("note/pitch/step") for measure in part.findall("measure")]
+            for part in ET.fromstring(xml).findall("part")]
+
+
+def test_a_staff_copisteria_saw_twice_is_one_staff_again():
+    # «Parade of the Charioteers» (2026-12-29), a tilted scan: copisteria found the trumpets' staff twice, a point apart,
+    # and each copy read part of its measures; the work came out with staves «Parte 11», «Parte 13»… among the brass.
+    xml = _staves_page([{0, 1, 2, 3}, {0, 1}, {2, 3}, {0, 1, 2, 3}], 4)
+    joined, kept = worker.without_doubled_staves(xml, [100.0, 140.0, 141.0, 180.0])
+    assert kept == [0, 1, 3]
+    assert _sounding(joined) == [["D"] * 4, ["E", "E", "F", "F"], ["G"] * 4]
+    assert worker.staves(joined) == 3
+
+
+def test_staves_far_apart_are_left_as_they_are():
+    xml = _staves_page([{0, 1}, {2, 3}], 4)
+    assert worker.without_doubled_staves(xml, [100.0, 140.0]) == (xml, [0, 1])
+    assert worker.without_doubled_staves(xml, [100.0]) == (xml, [0, 1]), "staves and places that do not agree"
