@@ -194,6 +194,8 @@ export const en = {
   'Ensayo': 'Rehearsal',
   'falta {count} día': '{count} day to go',
   'faltan {count} días': '{count} days to go',
+  '−{count} día': '−{count} day',
+  '−{count} días': '−{count} days',
   '{count} ensayo': '{count} rehearsal',
   '{count} ensayos': '{count} rehearsals',
   'No se pudieron cargar los conciertos.': 'Could not load the concerts.',

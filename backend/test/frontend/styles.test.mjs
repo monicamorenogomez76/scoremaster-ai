@@ -63,14 +63,49 @@ function declarationsOf(selector) {
 }
 
 test('the interface uses the fonts that main.jsx loads, form controls included', () => {
-  // Concert hall identity (2026-10-26): Outfit for the text and Bricolage Grotesque for the headings, self-hosted with
-  // @fontsource-variable, which registers each family with the «Variable» suffix (without it they fall back).
+  // Escenario identity (2026-12-29): Barlow for the text, Barlow Condensed in capitals for the headings and DM Mono for
+  // times, bars and figures, self-hosted with @fontsource (not the variable builds, which these families lack).
+  const root = css.match(/:root\s*\{([^}]*)\}/)[1];
   assert.match(declarationsOf('body'), /font-family:\s*var\(--font-text\)/);
-  assert.match(css.match(/:root\s*\{([^}]*)\}/)[1], /--font-text:\s*"Outfit Variable"/);
-  assert.match(css.match(/:root\s*\{([^}]*)\}/)[1], /--font-display:\s*"Bricolage Grotesque Variable"/);
+  assert.match(root, /--font-text:\s*"Barlow"/);
+  assert.match(root, /--font-display:\s*"Barlow Condensed"/);
+  assert.match(root, /--font-mono:\s*"DM Mono"/);
   assert.match(declarationsOf('h1, h2, h3, .topbar-brand, .login-brand-mark'), /font-family:\s*var\(--font-display\)/);
+  assert.match(declarationsOf('h1, h2, h3, .topbar-brand, .login-brand-mark'), /text-transform:\s*uppercase/);
+  const main = readFileSync(new URL('main.jsx', SOURCE), 'utf8');
+  for (const font of ['@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource/dm-mono']) assert.match(main, new RegExp("import '" + font));
+  assert.doesNotMatch(main, /outfit|bricolage/i);
   // Selects and textareas kept the browser's own font (Arial) unless a rule of their view set it.
   assert.match(declarationsOf('button, input, select, textarea'), /font:\s*inherit/);
+});
+
+// Steel identity (2026-12-29): every pair of text and background the interface relies on reaches WCAG 2.1 AA (4.5:1)
+// in both themes, the button text on the steel fill included.
+test('the text tokens reach WCAG AA on their backgrounds in both themes', () => {
+  const blocks = { light: css.match(/:root\s*\{([^}]*)\}/)[1], dark: css.match(/:root\[data-theme="dark"\]\s*\{([^}]*)\}/)[1] };
+  const pairs = [['text', 'bg'], ['text', 'panel'], ['muted', 'bg'], ['muted', 'panel'], ['text-soft', 'panel'], ['primary', 'panel'], ['primary', 'bg'], ['primary', 'primary-soft'], ['on-primary', 'primary-fill']];
+  for (const [theme, block] of Object.entries(blocks)) {
+    const token = name => (new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})').exec(block) || [])[1];
+    for (const [fore, back] of pairs) {
+      assert.ok(token(fore) && token(back), theme + ': --' + fore + ' and --' + back);
+      const ratio = contrast(token(fore), token(back));
+      assert.ok(ratio >= 4.5, `${theme} --${fore} on --${back}: ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
+test('the logo keeps the rows of the band, now in the steel of the interface', () => {
+  const svg = readFileSync(new URL('../../../backend/app/static/brand.svg', import.meta.url), 'utf8');
+  assert.equal((svg.match(/<path d="M\d+ 47a/g) || []).length, 3);
+  assert.match(svg, /stroke="#9dbad0"/);
+  assert.doesNotMatch(svg, /#ff7a59/);
+});
+
+test('on a wide screen the sections sit in a rail on the left', () => {
+  const wide = css.match(/@media \(min-width: 1101px\) \{([\s\S]*?)\n\}/);
+  assert.ok(wide, 'a @media (min-width: 1101px) block');
+  assert.match(wide[1], /\.app-shell \{[^}]*grid-template-columns:/);
+  assert.match(wide[1], /\.topbar \{[^}]*flex-direction: column/);
 });
 
 // Colours that mean something by themselves keep their value in both themes: the sections of the

@@ -26,15 +26,16 @@ try {
   assert.equal(await page.locator('#current-user').textContent(), 'Usuario demo');
   console.log('PASS: sign-in rejects a wrong password and the session survives a reload');
 
-  // The sections sit in a bar across the top (chosen 2026-10-25): the content takes the whole width.
-  const bar = await page.locator('.topbar').boundingBox();
+  // Escenario (chosen 2026-12-29): on a wide screen the sections sit in a rail on the left, and the content takes the rest.
+  const rail = await page.locator('.topbar').boundingBox();
+  assert.ok(rail.width <= 120 && rail.height >= 900, 'a narrow rail as tall as the window');
   for (const name of ['summary', 'repertoire', 'band', 'concerts', 'rehearsal', 'evaluation', 'settings']) {
     const item = await page.locator(`[data-view-target=${name}]`).boundingBox();
-    assert.ok(item && item.y >= bar.y && item.y + item.height <= bar.y + bar.height, name + ' is in the top bar');
+    assert.ok(item && item.x >= rail.x && item.x + item.width <= rail.x + rail.width, name + ' is in the rail');
   }
   assert.equal(await page.locator('#mobile-menu-button').isVisible(), false, 'no menu button on a wide screen');
-  assert.ok((await page.locator('.workspace').boundingBox()).x < 40, 'no side column before the content');
-  console.log('PASS: the sections are in the top bar and the content takes the whole width');
+  assert.ok((await page.locator('.workspace').boundingBox()).x >= rail.x + rail.width, 'the content starts after the rail');
+  console.log('PASS: the sections are in the left rail and the content starts after it');
 
   // The rest of the walkthrough uses a new account, so saved works and band start empty.
   const director = { email: 'directora-' + Date.now() + '@banda.test', password: 'una contraseña larga' };
