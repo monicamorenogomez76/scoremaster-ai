@@ -230,3 +230,16 @@ def test_the_lighter_page_keeps_the_percussion_distribution_of_the_work(clients,
                            .values(result=_percussion_result()))
     [piece] = berta.get("/me/concerts").json()["concerts"][0]["works"]
     assert piece["parts"] == ["Percussion 2"] and piece["percussion"]["changes"][0]["measure"] == 9
+
+
+def test_a_score_the_browser_has_is_answered_without_reading_it(clients, postgres_engine):
+    """The 304 needs the session and the check that the work is the musician's, which also gives its fingerprint:
+    neither the score nor its hash is computed again (2026-12-29, Render's tenth of a CPU)."""
+    ana, berta = clients
+    _, work, planned = _programme(ana)
+    url = f"/me/concerts/{planned['id']}/works/{work['work_id']}/file"
+    tag = berta.get(url).headers["etag"]
+    assert tag == '"{}"'.format(__import__("hashlib").sha256((SCORES / "evaluation_study.musicxml").read_bytes()).hexdigest())
+    answered = []
+    assert _statements_of(postgres_engine, lambda: answered.append(berta.get(url, headers={"If-None-Match": tag}))) == 2
+    assert answered[0].status_code == 304

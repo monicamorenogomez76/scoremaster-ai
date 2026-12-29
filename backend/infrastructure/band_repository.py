@@ -203,17 +203,23 @@ class PostgresBandRepository:
                                    .order_by(StoredBandMusician.created_at)).all()
             return [Membership(row.ensemble_id, name, row.instrument, row.part_number) for row, name in rows]
 
-    def _musician_concerts(self, session: Session, email: str, today: date):
-        """(membership, band, concert) of each coming concert of the bands an email is in; a concert without a band is the
-        director's active band's."""
+    @staticmethod
+    def _coming(columns, email: str, today: date):
+        """The coming concerts of the bands an email is in, as (membership, band, concert); a concert without a band is
+        the director's active band's."""
         from backend.infrastructure.concert_repository import StoredConcert   # they import this module
-        return session.execute(select(StoredBandMusician, StoredEnsemble, StoredConcert)
-                               .join(StoredEnsemble, StoredEnsemble.id == StoredBandMusician.ensemble_id)
-                               # A concert without a band is played by the director's active band.
-                               .join(StoredConcert, or_(StoredConcert.band_id == StoredEnsemble.id,
-                                                        and_(StoredConcert.band_id.is_(None), StoredEnsemble.is_active)))
-                               .where(StoredBandMusician.email == email.strip().lower(), StoredConcert.scheduled_on >= today,
-                                      StoredConcert.user_id == StoredEnsemble.user_id)
+        return (select(*columns).select_from(StoredBandMusician)
+                .join(StoredEnsemble, StoredEnsemble.id == StoredBandMusician.ensemble_id)
+                # A concert without a band is played by the director's active band.
+                .join(StoredConcert, or_(StoredConcert.band_id == StoredEnsemble.id,
+                                         and_(StoredConcert.band_id.is_(None), StoredEnsemble.is_active)))
+                .where(StoredBandMusician.email == email.strip().lower(), StoredConcert.scheduled_on >= today,
+                       StoredConcert.user_id == StoredEnsemble.user_id))
+
+    def _musician_concerts(self, session: Session, email: str, today: date):
+        """(membership, band, concert) of each coming concert of the bands an email is in, soonest first."""
+        from backend.infrastructure.concert_repository import StoredConcert
+        return session.execute(self._coming((StoredBandMusician, StoredEnsemble, StoredConcert), email, today)
                                .order_by(StoredConcert.scheduled_on, StoredConcert.starts_at, StoredConcert.title)).all()
 
     def musician_concerts(self, email: str, today: date) -> list[MusicianConcert]:
@@ -258,15 +264,17 @@ class PostgresBandRepository:
                                              marks[musician.id]))
         return found
 
-    def musician_work_owner(self, email: str, concert_id: UUID, work_id: UUID, today: date) -> Optional[UUID]:
-        """The director whose work it is, when it is in the programme of a coming concert of the musician's bands."""
+    def musician_work_source(self, email: str, concert_id: UUID, work_id: UUID, today: date) -> Optional[tuple[UUID, str]]:
+        """The director whose work it is and the work's fingerprint, when it is in the programme of a coming concert of
+        the musician's bands. One read (2026-12-29): with the fingerprint, a score the browser has is not read again."""
+        from backend.infrastructure.concert_repository import StoredConcert
         from backend.infrastructure.library_repository import StoredWork
         with Session(self.engine) as session:
-            for _, band, concert in self._musician_concerts(session, email, today):
-                if concert.id == concert_id and str(work_id) in {str(item) for item in concert.work_ids}:
-                    work = session.get(StoredWork, work_id)
-                    return band.user_id if work is not None and work.user_id == band.user_id else None
-        return None
+            found = session.execute(self._coming((StoredEnsemble.user_id, StoredWork.source_sha256), email, today)
+                                    .join(StoredWork, and_(StoredWork.id == work_id, StoredWork.user_id == StoredEnsemble.user_id))
+                                    .where(StoredConcert.id == concert_id, StoredConcert.work_ids.contains([str(work_id)]))
+                                    .limit(1)).first()
+        return (found[0], found[1]) if found else None
 
     def save_mark(self, musician_id: UUID, work_id: UUID, part: str, measure_range: str, status: Optional[str]) -> None:
         """Marks a passage (the route checked it is the musician's), or unmarks it with None."""
