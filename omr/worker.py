@@ -29,7 +29,7 @@ from xml.sax.saxutils import escape
 import httpx
 
 from omr.margin import PageText, Word, names_at, names_by_staff, one_system, tempo_marks, page_words, split_capitals, words_of
-from omr.merge import add_instrumentation, add_rests, add_tempo, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, resting_measures, shorten_upbeat, silent_page, staff_of
+from omr.merge import add_instrumentation, add_rests, add_tempo, agree_meters, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, resting_measures, shorten_upbeat, silent_page, staff_of
 from omr.ocr import ScanWords, placed_words
 
 try:
@@ -1316,6 +1316,8 @@ def _score(pages: list[tuple[bytes, str]], title: str) -> tuple[bytes, list[str]
         if staves(xml) > joined or (found and typical and measure_count(xml) >= SPLIT_MEASURES * typical):
             return True
         return not found and _misread(xml, text, joined, typical)
+    # One time signature per measure in all the staves of a page, whichever staff copista read it on (2026-12-29).
+    pages = list(zip(agree_meters([xml for xml, _ in pages]), [text for _, text in pages]))
     pages = [(_silent(xml, joined, typical) if misread(xml, text, found) else shorten_upbeat(xml, printed_measures(text)), text)
              for (xml, text), found in zip(pages, beside)]
     count = staves(pages[0][0]) if pages else 0

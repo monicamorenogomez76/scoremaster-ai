@@ -329,6 +329,137 @@ def shorten_upbeat(xml: bytes, printed: int | None) -> bytes:
     return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ElementTree.tostring(root, encoding="utf-8")
 
 
+# A page of a score: a staff alone says nothing of the measure's meter.
+METER_STAVES = 3
+
+
+def agree_meters(pages: list[bytes]) -> list[bytes]:
+    """The pages of a score, each measure with one time signature in all its staves (2026-12-29, «Three Movements for an
+    Imaginary City»: Dorico prints each time signature once, large, across the staves of a group, and copista read the
+    7/8 of a measure on a few staves only and the 4/4 back on none). The length most staves that sound in a measure hold
+    decides it: the time signature read on a staff with that length, else the one in force or the last one seen that
+    lasts that much, else the plainest one that does (seven eighths, 7/8), this last only when METER_STAVES staves hold
+    it. A measure that decides nothing keeps the meter in force. The meter goes on from page to page."""
+    in_force, seen, fixed = None, [], []
+    for xml in pages:
+        xml, in_force = _agreed_page(xml, in_force, seen)
+        fixed.append(xml)
+    return fixed
+
+
+def _agreed_page(xml: bytes, in_force: tuple[str, str] | None, seen: list) -> tuple[bytes, tuple[str, str] | None]:
+    from collections import Counter
+    from xml.etree import ElementTree
+    root = ElementTree.fromstring(xml)
+    parts = [part.findall("measure") for part in root.findall("part")]
+    if len(parts) < METER_STAVES:
+        return xml, in_force
+    read = [_read_meters(measures) for measures in parts]
+    changed = False
+    for index in range(max(len(measures) for measures in parts)):
+        meter = _measure_meter([read[at][index] for at in range(len(parts)) if index < len(read[at])], in_force, seen)
+        if meter is None:
+            continue
+        for measures in parts:
+            if index < len(measures):
+                changed |= _set_meter(measures[index], meter if index == 0 or meter != in_force else None)
+        if meter not in seen or seen[-1] != meter:
+            seen.append(meter)
+        in_force = meter
+    if not changed:
+        return xml, in_force
+    return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ElementTree.tostring(root, encoding="utf-8"), in_force
+
+
+def _measure_meter(found: list, in_force: tuple[str, str] | None, seen: list) -> tuple[str, str] | None:
+    """The time signature of one measure from (length, signature read) on each staff; None when nothing decides it and
+    no meter is in force yet."""
+    from collections import Counter
+    sounding = [(length, signature) for length, signature in found if length]
+    lengths = Counter(length for length, _ in sounding)
+    if lengths:
+        length, count = lengths.most_common(1)[0]
+        if count * 2 > len(sounding):
+            signatures = Counter(signature for found_length, signature in sounding
+                                 if signature and _meter_length(signature) == length)
+            if signatures:
+                return signatures.most_common(1)[0][0]
+            if in_force and _meter_length(in_force) == length:
+                return in_force
+            before = next((meter for meter in reversed(seen) if _meter_length(meter) == length), None)
+            if count >= METER_STAVES:
+                return before or _plainest_meter(length) or in_force
+    return in_force
+
+
+def _read_meters(measures: list) -> list[tuple[Fraction, tuple[str, str] | None]]:
+    """(length in quarters, 0 for a measure of rests only, and the time signature copista wrote there or None) of each
+    measure of a staff."""
+    divisions, found = 1, []
+    for measure in measures:
+        signature = None
+        for attributes in measure.findall("attributes"):
+            if attributes.findtext("divisions"):
+                divisions = int(float(attributes.findtext("divisions")))
+            if attributes.find("time/beats") is not None:
+                signature = (attributes.findtext("time/beats").strip(), (attributes.findtext("time/beat-type") or "4").strip())
+        length, sounding = 0, False
+        for element in measure:
+            if element.tag == "backup":
+                break
+            if element.tag == "note" and element.find("chord") is None and element.find("grace") is None:
+                length += int(float(element.findtext("duration") or 0))
+                sounding |= element.find("rest") is None
+        # A measure of rests only says nothing: copista gives a measure rest the length of the meter it believes. Nor does
+        # a <forward>: copista fills with one a measure shorter than that meter (the 7/8 measure 4 of «Three Movements»).
+        found.append((Fraction(length, divisions) if sounding else Fraction(0), signature))
+    return found
+
+
+def _meter_length(signature: tuple[str, str]) -> Fraction | None:
+    """Quarters a time signature lasts; None for one that is no number («3+2» is five)."""
+    try:
+        return Fraction(sum(int(piece) for piece in re.findall(r"\d+", signature[0])) * 4, int(signature[1]))
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+def _plainest_meter(length: Fraction) -> tuple[str, str] | None:
+    """The time signature in quarters, eighths or sixteenths that lasts length: 4/4, 7/8; None for less than a quarter or
+    a length none of them gives (eleven triplet eighths are a misread)."""
+    if length < 1:
+        return None
+    for beat_type in (4, 8, 16):
+        beats = length * beat_type / 4
+        if beats.denominator == 1:
+            return str(beats.numerator), str(beat_type)
+    return None
+
+
+def _set_meter(measure, meter: tuple[str, str] | None) -> bool:
+    """Writes meter in the measure, or no time signature with None; whether that changed anything."""
+    from xml.etree import ElementTree
+    written = [(attributes, time) for attributes in measure.findall("attributes") for time in attributes.findall("time")]
+    if meter is None and not written:
+        return False
+    if (meter is not None and len(written) == 1
+            and (written[0][1].findtext("beats"), written[0][1].findtext("beat-type")) == meter):
+        return False
+    for attributes, time in written:
+        attributes.remove(time)
+    if meter is not None:
+        attributes = measure.find("attributes")
+        if attributes is None:
+            attributes = ElementTree.Element("attributes")
+            measure.insert(0, attributes)
+        time = ElementTree.Element("time")
+        ElementTree.SubElement(time, "beats").text = meter[0]
+        ElementTree.SubElement(time, "beat-type").text = meter[1]
+        before = [place for place, child in enumerate(attributes) if child.tag in ("divisions", "key")]
+        attributes.insert(before[-1] + 1 if before else 0, time)
+    return True
+
+
 def _hidden_meter(measure, beats: str, beat_type: str) -> None:
     from xml.etree import ElementTree
     attributes = measure.find("attributes")
