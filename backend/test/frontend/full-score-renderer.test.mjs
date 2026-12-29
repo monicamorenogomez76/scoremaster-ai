@@ -401,3 +401,46 @@ test('a page hidden while it is being drawn is drawn again when shown', async ()
   assert.deepEqual(state.pages, ['1-4', '1-4']);
   assert.equal(original.children.length, 1);
 });
+
+test('a chosen part is shown alone through the whole work, from the line in view, and all the voices come back', async () => {
+  const container = new Element(), asked = [];
+  let view;
+  const renderer = createFullScoreRenderer({
+    container, session: { getVersion: () => 0, loadSource: async () => '<score/>' }, nextFrame: async () => {},
+    filter: (_, instrument, range) => { asked.push([instrument, range]); return '<page/>'; },
+    bounds: () => ({ first: 1, last: 20 }),
+    createDisplay: target => ({ async load() {}, render() { const svg = new Element(); svg.attributes = { width: '1000', height: '500' }; target.append(svg); } }),
+    onChange: snapshot => { view = snapshot; },
+  });
+  await renderer.load();
+  await renderer.goTo(10);
+  await renderer.setPart('B♭ Clarinet 2');
+  assert.deepEqual(asked.at(-1), ['B♭ Clarinet 2', '9-12'], 'the part keeps the place in the work');
+  assert.equal(view.part, 'B♭ Clarinet 2');
+  assert.match(view.status, /^B♭ Clarinet 2 · notación original · compases 9–12/);
+  renderer.next(); await new Promise(done => setImmediate(done));
+  assert.deepEqual(asked.at(-1), ['B♭ Clarinet 2', '13-16'], 'turning the page keeps the part');
+  await renderer.setPart(null);
+  assert.deepEqual(asked.at(-1), [null, '13-16']);
+  assert.equal(view.part, null);
+  assert.match(view.status, /^Todas las voces/);
+});
+
+test('a part chosen before the score loads is the one drawn, also when the work opens again after saving', async () => {
+  const container = new Element(), asked = [];
+  let view;
+  const renderer = createFullScoreRenderer({
+    container, session: { getVersion: () => 0, loadSource: async () => '<score/>' }, nextFrame: async () => {},
+    filter: (_, instrument, range) => { asked.push([instrument, range]); return '<page/>'; },
+    bounds: () => ({ first: 1, last: 8 }),
+    createDisplay: target => ({ async load() {}, render() { const svg = new Element(); svg.attributes = { width: '1000', height: '500' }; target.append(svg); } }),
+    onChange: snapshot => { view = snapshot; },
+  });
+  await renderer.setPart('Flute');
+  await renderer.load();
+  assert.deepEqual(asked.at(-1), ['Flute', '1-4']);
+  renderer.clear();
+  assert.equal(view.part, 'Flute');
+  await renderer.load();
+  assert.deepEqual(asked.at(-1), ['Flute', '1-4']);
+});

@@ -21,7 +21,7 @@ const tabs = () => [['score', t('Partitura')], ['difficulty', t('Dificultad')], 
 
 // Repertoire: the list of works (and the form to add one), or the detail of the open work.
 // The detail stays mounted while hidden: the score viewer keeps its renderer between tabs and modes.
-export function RepertoireView({ active, user, hidden, analysis, mode, onModeChange, tab, onTabChange, upload, onOpenWork, onOpenPassage, onWorkRenamed, scoreViewer, minutes }) {
+export function RepertoireView({ active, user, hidden, analysis, mode, onModeChange, tab, onTabChange, upload, onOpenWork, onOpenPassage, onReviewPart, onWorkRenamed, scoreViewer, minutes }) {
   const data = analysis?.data;
   const detail = mode === 'detail' && Boolean(data);
   const busy = upload.state.busy;
@@ -71,7 +71,7 @@ export function RepertoireView({ active, user, hidden, analysis, mode, onModeCha
         <OverviewPanel data={data} onStart={() => onModeChange('add')}
           onOpenDifficulty={() => document.getElementById('difficulty-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         {data?.work_id && data.difficulty?.grade != null && <PublishedGrades key={data.work_id} workId={data.work_id} grade={data.difficulty.grade} />}
-        {data && <DifficultyPanel key={analysis.revision} data={data} onOpenPassage={onOpenPassage} />}
+        {data && <DifficultyPanel key={analysis.revision} data={data} onOpenPassage={onOpenPassage} onReviewPart={onReviewPart} />}
       </div>
       <div id="work-panel-analysis" role="tabpanel" aria-labelledby="work-tab-analysis" hidden={tab !== 'analysis'}>
         {data?.work_id && <MusicalAnalysis workId={data.work_id} fromPdf={data.source_format === 'pdf'}
