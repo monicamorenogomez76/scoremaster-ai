@@ -71,6 +71,56 @@ try {
   assert.deepEqual((await kept('B♭ Trumpet (Bells)')).map(part => [part.id, part.name]), [['P1', 'B♭ Trumpet (Bells)']], 'an instrument of a part is shown from it');
   assert.deepEqual((await kept(['B♭ Trumpet (Wood Blocks)']))[0].notes, ['1C', '2E', '3G', '1D', '2F', '3A']);
   console.log('PASS: a passage shows the staves it plays, also inside a multi-staff part');
+  // 2026-12-29, «Parade of the Charioteers»: two readings that the notation engine could not draw. A page is drawn from the
+  // filtered passage, so the passage is what has to be drawable.
+  await page.addScriptTag({ path: new URL('../../../frontend/node_modules/opensheetmusicdisplay/build/opensheetmusicdisplay.min.js', import.meta.url).pathname });
+  // The measures drawn: the notation engine may draw fewer than the page has, and say nothing.
+  const drawn = (xml, range, part = null) => page.evaluate(async ([xml, range, part]) => {
+    const target = document.createElement('div');
+    target.style.width = '900px';
+    document.body.replaceChildren(target);
+    try {
+      const display = new window.opensheetmusicdisplay.OpenSheetMusicDisplay(target, { autoResize: false, backend: 'svg', drawTitle: false });
+      await display.load(window.filterMusicXmlPassage(xml, part, range));
+      display.render();
+      return display.GraphicSheet.MeasureList.length;
+    } catch (error) { return error.message; }
+  }, [xml, range, part]);
+  const work = (...parts) => `<?xml version="1.0"?><score-partwise version="4.0"><part-list>${parts.map((_, at) =>
+    `<score-part id="P${at + 1}"><part-name>Part ${at + 1}</part-name></score-part>`).join('')}</part-list>${
+    parts.map((measures, at) => `<part id="P${at + 1}">${measures.map((body, number) => `<measure number="${number + 1}">${body}</measure>`).join('')}</part>`).join('')}</score-partwise>`;
+  const rest = '<note><rest measure="yes"/><duration>8</duration></note>';
+  const full = '<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+  // A part read without clef nor key, and another one shorter than it.
+  const noKey = work(['<attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' + rest, rest, rest, rest],
+    [full + rest, rest]);
+  assert.equal(await drawn(noKey, '1-4'), 4, 'a part without clef nor key is drawn next to a shorter one');
+  // A part whose attributes come after a <forward> of the whole measure, followed by a dynamic.
+  const late = work([full + '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>half</type></note>'
+    + '<note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><type>half</type></note>'],
+  ['<forward><duration>8</duration></forward>' + full.replace('<sign>G</sign><line>2</line>', '<sign>F</sign><line>4</line>')
+    + '<direction placement="below"><direction-type><dynamics><pp/></dynamics></direction-type></direction>']);
+  assert.equal(await drawn(late, '1-1'), 1, 'a part whose attributes follow a forward is drawn');
+  // A part shorter than the work has no measures in the last pages.
+  const short = work([full + rest, rest, rest, rest, rest, rest], [full + rest, rest]);
+  assert.equal(await drawn(short, '5-6'), 2, 'a page after the end of a shorter part is drawn');
+  assert.equal(await page.evaluate(xml => new DOMParser().parseFromString(window.filterMusicXmlPassage(xml, null, '5-6'), 'application/xml')
+    .querySelectorAll('part#P2 measure').length, short), 2, 'with rests in the shorter part, so the page keeps its staves');
+  const fails = [];
+  const expect = async (actual, expected, message) => { if (actual !== expected) fails.push(`${message}: ${actual}`); };
+  await expect(await drawn(short, '1-4'), 4, 'a part that ends in the middle of a page does not cut the other voices');
+  // Two parts that end in the same page, one of them in 6/8 (the engine failed with «reading 'denominator'»).
+  const sixEight = '<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>6</beats><beat-type>8</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+  const restSix = '<note><rest measure="yes"/><duration>6</duration></note>';
+  const endings = work([full + rest, rest, rest, rest], [full + rest, rest], [sixEight + restSix]);
+  await expect(await drawn(endings, '1-4'), 4, 'parts that end in the page are completed in their own time');
+  // A part reviewed alone after its end, and in its last page.
+  await expect(await drawn(short, '5-6', 'Part 2'), 2, 'a part alone after its end shows its rests');
+  await expect(await drawn(short, '1-4', 'Part 2'), 4, 'and its last page is whole');
+  // A line of the PDF is any range of measures, not a page of four: it goes through the same filter.
+  await expect(await drawn(short, '2-6'), 5, 'a line of the PDF past the end of a part keeps all its measures');
+  assert.deepEqual(fails, []);
+  console.log('PASS: the pages of «Parade» readings can be drawn');
 } finally {
   await browser.close();
 }
