@@ -117,6 +117,8 @@ try {
   // A part reviewed alone after its end, and in its last page.
   await expect(await drawn(short, '5-6', 'Part 2'), 2, 'a part alone after its end shows its rests');
   await expect(await drawn(short, '1-4', 'Part 2'), 4, 'and its last page is whole');
+  // A line of the PDF is any range of measures, not a page of four: it goes through the same filter.
+  await expect(await drawn(short, '2-6'), 5, 'a line of the PDF past the end of a part keeps all its measures');
   assert.deepEqual(fails, []);
   console.log('PASS: the pages of «Parade» readings can be drawn');
 } finally {
