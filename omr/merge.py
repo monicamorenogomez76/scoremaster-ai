@@ -239,6 +239,23 @@ def join_pages(pages: list[bytes], title: str, names: list[str] | None = None, l
     return _write(title, parts)
 
 
+def number_by_movement(xml: bytes, starts: list[int]) -> bytes:
+    """Each measure with the number printed in its movement (2026-12-29, «Three Movements for an Imaginary City»): starts,
+    the first measure of each movement counting the work on. MusicXML 4.0 keeps that count in number and the number
+    printed in text. Without movements nothing changes."""
+    if len(starts) < 2:
+        return xml
+
+    def printed(match: re.Match) -> bytes:
+        tag = match.group(0)
+        if b" text=" in tag:
+            return tag
+        number = int(match.group(1))
+        first = max((start for start in starts if start <= number), default=1)
+        return tag[:-1] + f' text="{number - first + 1}">'.encode()
+    return re.sub(rb'<measure\b[^>]*?\bnumber="(\d+)"[^>]*>', printed, xml)
+
+
 def shorten_upbeat(xml: bytes, printed: int | None) -> bytes:
     """The bar without number of a page (2026-11-25, «1812» bar 95): the upbeat of a new section, which copista completes to
     the meter in force. With one bar more than the numbers printed and one place where the key or the meter changes, that bar

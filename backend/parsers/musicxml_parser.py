@@ -115,6 +115,22 @@ def read_part_metadata(content: bytes) -> dict[str, PartMetadata]:
     return metadata
 
 
+def read_movements(content: bytes) -> tuple[int, ...]:
+    """The first measure of each movement (2026-12-29): MusicXML 4.0 counts the work on in number and writes the number
+    printed in text, which starts from 1 again in each movement. Empty for a work of one movement."""
+    root = ElementTree.fromstring(content)
+    part = root.find("part")
+    starts, before = [], None
+    for measure in part.findall("measure") if part is not None else ():
+        printed, number = measure.get("text"), measure.get("number")
+        if not (printed and printed.isdigit() and number and number.isdigit()):
+            return ()
+        if before is None or int(printed) <= before:
+            starts.append(int(number))
+        before = int(printed)
+    return tuple(starts) if len(starts) > 1 else ()
+
+
 def read_structure(content: bytes) -> dict[str, list[dict]]:
     """The marks of the structure of each measure of each part, by part id and measure index: barline, repeats, ending,
     rehearsal mark, words, segno and coda (2026-11-18). music21 keeps some of them in its own objects; the MusicXML says
@@ -292,4 +308,5 @@ def parse_musicxml(source: Union[str, Path]) -> Score:
             )
         ),
         composer=composer,
+        movements=read_movements(score_xml),
     )

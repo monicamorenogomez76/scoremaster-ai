@@ -29,7 +29,7 @@ from xml.sax.saxutils import escape
 import httpx
 
 from omr.margin import PageText, Word, names_at, names_by_staff, one_system, tempo_marks, page_words, split_capitals, words_of
-from omr.merge import add_instrumentation, add_rests, add_tempo, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, resting_measures, shorten_upbeat, silent_page, staff_of
+from omr.merge import add_instrumentation, add_rests, add_tempo, check_with_parts, combine_parts, fill_lost_rests, join_pages, measure_count, number_by_movement, resting_measures, shorten_upbeat, silent_page, staff_of
 from omr.ocr import ScanWords, placed_words
 
 try:
@@ -1330,7 +1330,54 @@ def _score(pages: list[tuple[bytes, str]], title: str) -> tuple[bytes, list[str]
                       if found and _one_each(found)), None)
     # The names beside the staves place the staves of a page that shows fewer of them (2026-11-02).
     labels = [found or staff_labels(text, staves(xml)) for found, (xml, text) in zip(beside, pages)]
-    return join_pages([xml for xml, _ in pages], title, named, labels, same_part), named
+    joined_xml = join_pages([xml for xml, _ in pages], title, named, labels, same_part)
+    # A score in movements numbers each one from 1 again: ScoreMaster shows that number with its movement (2026-12-29).
+    counts = [max((part.count(b"<measure") for part in xml.split(b"<part ")[1:]), default=0) for xml, _ in pages]
+    return number_by_movement(joined_xml, movement_starts([text for _, text in pages], counts)), named
+
+
+# «2. Melancholy», «III. Finale»: a line of its own heading a movement (2026-12-29).
+MOVEMENT_HEADING = re.compile(r"^[ \t]*(\d{1,2}|[IVX]{1,4})[ \t]*[.\-–][ \t]*([^\W\d_][^\n]{1,58})$", re.MULTILINE)
+# Where a page's heading goes: among its first lines with text.
+HEADING_LINES = 8
+# Words for the players beside a staff, never a movement: «3. solo», «2. straight mute».
+PLAYING = re.compile(r"\b(solo|soli|tutti|a ?2|a ?3|unis|div|mute|sord|muta|play|players?|open|senza|con)\b", re.IGNORECASE)
+ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
+
+
+def movement_heading(text: str) -> int | None:
+    """The number of the movement a page starts, by the heading written among its first lines («2. Melancholy»); None
+    without one. A line that names instruments or how they play («3. solo») is no heading."""
+    top = "\n".join([line for line in (text or "").splitlines() if line.strip()][:HEADING_LINES])
+    for found in MOVEMENT_HEADING.finditer(top):
+        title = found.group(2).strip()
+        if instrument_name(title) or PLAYING.search(title) or len(title.split()) > 8:
+            continue
+        number = found.group(1)
+        return int(number) if number.isdigit() else ROMAN.get(number)
+    return None
+
+
+def movement_starts(texts: list[str], counts: list[int]) -> list[int]:
+    """The first measure of each movement of a score, counting the work on, from its pages' text and how many measures
+    each page has: the pages headed 2, 3… in order (1 may be the first page, headed or not). Empty for a work of one
+    movement or headings out of order."""
+    starts, at, expected = [], 1, 1
+    for text, count in zip(texts, counts):
+        number = movement_heading(text)
+        if number is not None:
+            if number == expected:
+                starts.append(at)
+                expected += 1
+            elif number == 2 and expected == 1 and starts == [] and at > 1:
+                starts += [1, at]
+                expected = 3
+            else:
+                return []
+        at += count
+    if starts and starts[0] != 1:
+        return []
+    return starts if len(starts) > 1 else []
 
 
 def printed_measures(text: str) -> int | None:

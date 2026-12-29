@@ -618,3 +618,12 @@ def test_the_upbeat_stays_short_in_the_finished_work():
     score = converter.parseData(final_musicxml(joined, None, False, "score").decode(), format="musicxml")
     assert [measure.offset for measure in score.parts[0].getElementsByClass("Measure")] == [0.0, 4.0, 8.5]
     assert [measure.number for measure in score.parts[0].getElementsByClass("Measure")] == [1, 2, 3]
+
+
+def test_the_measures_of_each_movement_carry_the_number_printed():
+    """MusicXML 4.0: number counts the work on, text is the number printed (2026-12-29, «Three Movements»)."""
+    from omr.merge import number_by_movement
+    xml = number_by_movement(page(2, 5), [1, 3])
+    root, _, measures = parts_of(xml)
+    assert [(bar.get("number"), bar.get("text")) for bar in measures[1]] == [("1", "1"), ("2", "2"), ("3", "1"), ("4", "2"), ("5", "3")]
+    assert number_by_movement(page(2, 5), []) == page(2, 5), "one movement: nothing changes"
