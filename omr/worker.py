@@ -735,10 +735,21 @@ def _without_title(piece: str) -> str:
     return found.group(2).strip() if found else piece
 
 
+# Signs no instrument name has: the noise of a scan's OCR («.'f Cl|ri.{F^», 2026-12-29, «Parade of the Charioteers»). An
+# OCR writes the flat as «>» or «~b» and a rule as «|».
+_OCR_NOISE = re.compile(r"[{}^@*\\]")
+
+
 def _a_name(piece: str) -> bool:
     """A short piece naming an instrument, by the catalog or by the reader's list («Percussion 1» is in neither the
     catalog nor a part of it)."""
-    return 0 < len(piece) <= 40 and len(piece.split()) <= 4 and (catalog.names(piece) or bool(INSTRUMENT_WORDS.search(piece)))
+    return 0 < len(piece) <= 40 and not _OCR_NOISE.search(piece) and len(piece.split()) <= 4 and (catalog.names(piece) or bool(INSTRUMENT_WORDS.search(piece)))
+
+
+def _spaced(text: str) -> str:
+    """The words a scan's OCR ran together apart: «BbTrumpet3» is «Bb Trumpet 3», «SnareDrum» «Snare Drum» (2026-12-29,
+    «Parade of the Charioteers»); a capital keeps its number («Cymbal A2»)."""
+    return re.sub(r"(?<=[a-zà-ÿ])(?=[A-Z\d])", " ", text)
 
 
 def part_header(text: str) -> tuple[str | None, bool]:
@@ -746,7 +757,8 @@ def part_header(text: str) -> tuple[str | None, bool]:
     page starts with its name, maybe over two lines («E♭ Baritone» / «Saxophone»), above the title in capitals and the
     instruments in brackets (2026-11-01, «Arabian Dances»). Otherwise, as in «Paco el barba», the shortest piece of the
     header that names an instrument."""
-    lines = [re.split(r"\s{3,}", line.strip())[0] for line in (text or "").splitlines() if line.strip()]
+    text = _spaced(text or "")
+    lines = [re.split(r"\s{3,}", line.strip())[0] for line in text.splitlines() if line.strip()]
     if lines:
         titled = _TITLE_BEFORE.match(lines[0])
         if titled and _a_name(titled.group(2).strip()):
@@ -790,8 +802,10 @@ def _outside_brackets(pieces: list[str]) -> list[str]:
 
 
 def instrument_name(text: str) -> str | None:
-    """The name of the part on the page, or None."""
-    return part_header(text)[0]
+    """The name of the part on the page, or None; without the dashes and quotes a scan's OCR leaves around it («- Tuba'-»,
+    2026-12-29, «Parade of the Charioteers»)."""
+    name = part_header(text)[0]
+    return (name.strip(" -'‘’") or name) if name else None
 
 
 def _words(name: str) -> list[str]:

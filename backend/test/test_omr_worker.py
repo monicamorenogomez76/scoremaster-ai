@@ -1378,6 +1378,21 @@ def test_a_part_belongs_to_the_staff_it_shares(full_catalog):
     assert not worker.same_part("Flute 1", "Flute 2") and not worker.same_part("Flute 3", "Fls. 1 2")
 
 
+def test_a_scan_s_ocr_that_runs_the_words_of_a_name_together_still_names_the_part(full_catalog):
+    # «Parade of the Charioteers» (2026-12-29): the OCR of its parts reads «- Bb Trumpet2 -», «- BbTrumpét3 -» and
+    # «SnareDrum»; the trumpets 2 and 3 came out as «Parte 22» and «Parte 23».
+    assert worker.instrument_name("- Bb Trumpet2 -\n(Parade of Charioteers)\n" + MUSIC) == "Bb Trumpet 2"
+    assert worker.instrument_name("- Tuba'-\n(Parade of Charioteers)\n" + MUSIC) == "Tuba", "without the scan's dashes"
+    assert worker.same_part(worker.instrument_name("- BbTrumpet3 -\n(Parade of Charioteers)\n" + MUSIC), "Bb Trumpet 3")
+    assert worker.instrument_name("Cymbal A2\n" + MUSIC) == "Cymbal A2", "a capital and its number stay together"
+
+
+def test_the_noise_of_a_scan_s_ocr_names_no_instrument(full_catalog):
+    # «Parade of the Charioteers» (2026-12-29): «2 - l'aÉdc .'f Cl|ri.{F^», the second page of the alto saxophone 2, was
+    # a part of its own named «.'f Cl|ri.{F^».
+    assert worker.instrument_name("3   > r )   A , >\npoco tratt...\nwKYlfr)|,\n2 - l'aÉdc   .'f Cl|ri.{F^\n" + MUSIC) is None
+
+
 def test_a_scan_s_ocr_of_the_numbers_beside_a_staff_names_the_same_parts(full_catalog):
     # «Parade of the Charioteers» (2026-12-29): the OCR of a scan reads «Tpts. l-2» and «A. Sax t-2», and a part «Flute I»;
     # the trumpet 1 took the staff of the trumpet 3.

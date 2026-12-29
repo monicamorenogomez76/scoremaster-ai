@@ -32,7 +32,8 @@ le entrega el PDF y recibe la obra.
 4. **Unión.** Las páginas de un guion se unen pentagrama a pentagrama. Un pentagrama que el lector ve dos veces, a un punto de
    distancia (pasa en los escaneos torcidos), vuelve a ser uno. Los instrumentos se reconocen por el texto del margen o
    por OCR, con el catálogo de ScoreMaster; el OCR que lee «Tpts. l-2» se entiende como «Tpts. 1-2». Una página con el
-   título de la obra arriba empieza una particella aunque el OCR no lea su nombre.
+   título de la obra arriba empieza una particella aunque el OCR no lea su nombre. Los nombres que el OCR junta («BbTrumpet3») se
+   separan, y el ruido del OCR no se toma por un nombre.
 5. **Guion y particellas.** Si el PDF trae ambos, la obra sale del guion y cada particella sirve para comprobarlo: los compases
    en los que no coinciden se entregan como dudosos, para que los revise el director. Una página suelta de varios
    pentagramas con menos de la mitad de compases que las particellas no se toma por el guion.
