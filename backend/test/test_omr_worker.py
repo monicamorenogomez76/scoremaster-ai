@@ -1756,3 +1756,24 @@ def test_each_tempo_of_a_part_goes_to_the_measure_of_its_line_it_is_over():
     tempos = [(index, sound.get("tempo")) for index, measure in enumerate(ET.fromstring(xml).find("part").findall("measure"))
               for sound in measure.iter("sound")]
     assert tempos == [(1, "100"), (3, "99")]
+
+
+def test_the_percussion_parts_are_named_by_their_part_not_by_what_they_play():
+    """«Poble de foc» (2026-12-29): below the title, «Percussion 2 (1 player)» and then the instruments it plays in brackets
+    over three lines; the shortest piece naming an instrument was «Susp.Cymbal, Congas) )», and the third page of
+    Percussion 3, with «Cymbal A2» written in its music, started a part of its own. Percussion 1 and 2 became one part like
+    no staff of the score."""
+    from backend.domain.instrument_catalog import seed_instruments
+    saved = worker.catalog
+    worker.catalog = worker.Catalog({"instruments": list(seed_instruments()), "learned": []})
+    try:
+        first = ("Poble de Foc\nEstampes Simfòniques\nPercussion 2 (1 player)\n( S.D., 3 Toms\nOcean Drum, W. Machine\n"
+                 "Susp.Cymbal, Congas) )\nFesta d'Interés Turístic Local\n" + MUSIC)
+        assert worker.instrument_name(first) == "Percussion 2 (1 player)"
+        third = "Poble de foc\n3\nb                         ˙.                      ˙.\nCymbal A2\n" + MUSIC
+        texts = ["Poble de Foc\nPercussion 3 (2 player)\n( B.D., Cymbal A2,\nSplash Cymbal.12\"\nBongos, Tam-Tam )\n" + MUSIC,
+                 "Poble de foc\n2\n" + MUSIC, third, "Poble de foc\n4\n" + MUSIC, first, "Poble de foc\n2\n" + MUSIC]
+        groups = worker._parts_of([(b"x", text) for text in texts])
+        assert [(name, len(found)) for name, found, _ in groups] == [("Percussion 3 (2 player)", 4), ("Percussion 2 (1 player)", 2)]
+    finally:
+        worker.catalog = saved
