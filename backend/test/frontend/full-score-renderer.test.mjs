@@ -444,3 +444,32 @@ test('a part chosen before the score loads is the one drawn, also when the work 
   await renderer.load();
   assert.deepEqual(asked.at(-1), ['Flute', '1-4']);
 });
+
+// 2026-12-29, «Parade of the Charioteers»: a page the notation engine could not draw left «Siguiente» drawing it again.
+test('a page that cannot be drawn says so, and the next one is still reached', async () => {
+  const container = new Element(), pages = [];
+  let view, range;
+  const renderer = createFullScoreRenderer({
+    container, session: { getVersion: () => 0, loadSource: async () => '<score/>' }, nextFrame: async () => {},
+    filter: (_, instrument, measures) => { range = measures; pages.push(measures); return '<page/>'; },
+    bounds: () => ({ first: 1, last: 12 }),
+    createDisplay: target => ({
+      async load() {},
+      render() {
+        if (range === '1-4') throw new Error("Cannot read properties of undefined (reading 'parent')");
+        const svg = new Element(); svg.attributes = { width: '1000', height: '2000' }; target.append(svg);
+      },
+    }),
+    onChange: snapshot => { view = snapshot; },
+  });
+  await renderer.load();
+  assert.match(view.status, /No se pudo mostrar esta página/);
+  assert.equal(view.canNext, true);
+  await renderer.next();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(pages, ['1-4', '5-8']);
+  assert.equal(view.page, 'Compases 5–8 de 12');
+  await renderer.previous();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(pages.at(-1), '1-4', 'and the failed one can be tried again');
+});

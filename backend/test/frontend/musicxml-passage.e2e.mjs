@@ -71,6 +71,36 @@ try {
   assert.deepEqual((await kept('B♭ Trumpet (Bells)')).map(part => [part.id, part.name]), [['P1', 'B♭ Trumpet (Bells)']], 'an instrument of a part is shown from it');
   assert.deepEqual((await kept(['B♭ Trumpet (Wood Blocks)']))[0].notes, ['1C', '2E', '3G', '1D', '2F', '3A']);
   console.log('PASS: a passage shows the staves it plays, also inside a multi-staff part');
+  // 2026-12-29, «Parade of the Charioteers»: two readings that the notation engine could not draw. A page is drawn from the
+  // filtered passage, so the passage is what has to be drawable.
+  await page.addScriptTag({ path: new URL('../../../frontend/node_modules/opensheetmusicdisplay/build/opensheetmusicdisplay.min.js', import.meta.url).pathname });
+  const drawn = (xml, range) => page.evaluate(async ([xml, range]) => {
+    const target = document.createElement('div');
+    target.style.width = '900px';
+    document.body.replaceChildren(target);
+    try {
+      const display = new window.opensheetmusicdisplay.OpenSheetMusicDisplay(target, { autoResize: false, backend: 'svg', drawTitle: false });
+      await display.load(window.filterMusicXmlPassage(xml, null, range));
+      display.render();
+      return 'ok';
+    } catch (error) { return error.message; }
+  }, [xml, range]);
+  const work = (...parts) => `<?xml version="1.0"?><score-partwise version="4.0"><part-list>${parts.map((_, at) =>
+    `<score-part id="P${at + 1}"><part-name>Part ${at + 1}</part-name></score-part>`).join('')}</part-list>${
+    parts.map((measures, at) => `<part id="P${at + 1}">${measures.map((body, number) => `<measure number="${number + 1}">${body}</measure>`).join('')}</part>`).join('')}</score-partwise>`;
+  const rest = '<note><rest measure="yes"/><duration>8</duration></note>';
+  const full = '<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+  // A part read without clef nor key, and another one shorter than it.
+  const noKey = work(['<attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' + rest, rest, rest, rest],
+    [full + rest, rest]);
+  assert.equal(await drawn(noKey, '1-4'), 'ok', 'a part without clef nor key is drawn next to a shorter one');
+  // A part whose attributes come after a <forward> of the whole measure, followed by a dynamic.
+  const late = work([full + '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>half</type></note>'
+    + '<note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><type>half</type></note>'],
+  ['<forward><duration>8</duration></forward>' + full.replace('<sign>G</sign><line>2</line>', '<sign>F</sign><line>4</line>')
+    + '<direction placement="below"><direction-type><dynamics><pp/></dynamics></direction-type></direction>']);
+  assert.equal(await drawn(late, '1-1'), 'ok', 'a part whose attributes follow a forward is drawn');
+  console.log('PASS: the pages of «Parade» readings can be drawn');
 } finally {
   await browser.close();
 }

@@ -231,7 +231,10 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
       else if (editing) tell();
       selectAfter = null;
     } catch (error) {
-      if (token === rendering) publish({ status: t('No se pudo mostrar esta página: {error}', { error: error.message }), busy: false });
+      if (token !== rendering) return;
+      // The page that could not be drawn is left behind: «Siguiente» goes on after it (2026-12-29, «Parade»).
+      state.pageEnd = end;
+      publish({ status: t('No se pudo mostrar esta página: {error}', { error: error.message }), busy: false, canNext: end < state.last, page: label() });
     } finally { if (staging?.style.visibility === 'hidden') staging.remove(); }
   }
 

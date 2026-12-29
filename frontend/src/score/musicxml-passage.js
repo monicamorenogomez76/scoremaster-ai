@@ -15,6 +15,37 @@ const normalizeName = text => text.replace(/\s+/g, ' ').trim();
 // from the written part «Xylophone», with both instruments, as it is printed.
 export const writtenPart = name => /^(.*\S)\s+\([^()]+\)$/.exec(name)?.[1] || null;
 
+// What the notation engine needs to draw a part read from a scan (2026-12-29, «Parade of the Charioteers»): a key in its
+// first measure (a part read without clef nor key stopped the whole page when the line had to start again) and, in each
+// measure, the attributes before what sounds (after a <forward> and followed by a dynamic, they stopped it too).
+function drawable(part, directChild) {
+  const measures = Array.from(part.children).filter(element => element.localName === 'measure');
+  for (const measure of measures) {
+    const attributes = directChild(measure, 'attributes');
+    if (!attributes) continue;
+    const before = [];
+    for (let element = attributes.previousElementSibling; element; element = element.previousElementSibling) before.push(element);
+    if (before.some(element => element.localName === 'note')) continue;
+    const leading = before.filter(element => element.localName !== 'print');
+    if (leading.length) measure.insertBefore(attributes, leading[leading.length - 1]);
+  }
+  const first = measures[0];
+  if (!first) return;
+  const create = name => first.ownerDocument.createElementNS(first.namespaceURI, name);
+  let attributes = directChild(first, 'attributes');
+  if (!attributes) {
+    attributes = create('attributes');
+    const print = directChild(first, 'print');
+    first.insertBefore(attributes, print ? print.nextSibling : first.firstChild);
+  }
+  if (directChild(attributes, 'key')) return;
+  const key = create('key'), fifths = create('fifths');
+  fifths.textContent = '0';
+  key.append(fifths);
+  const after = Array.from(attributes.children).find(element => !['footnote', 'level', 'divisions'].includes(element.localName));
+  attributes.insertBefore(key, after || null);
+}
+
 export function filterMusicXmlPassage(source, instrumentName, measureRange) {
   const [firstMeasure, lastMeasure] = parseMeasureRange(measureRange);
   const documentXml = new DOMParser().parseFromString(source, 'application/xml');
@@ -155,6 +186,7 @@ export function filterMusicXmlPassage(source, instrumentName, measureRange) {
       firstRetained = false;
       retainedMeasures += 1;
     });
+    drawable(part, directChild);
   });
   if (retainedMeasures === 0) {
     throw new Error(t('El rango solicitado no contiene compases renderizables.'));
