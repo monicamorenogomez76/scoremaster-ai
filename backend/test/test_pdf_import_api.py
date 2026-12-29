@@ -226,13 +226,15 @@ def test_the_reader_gets_the_catalog_and_the_names_the_account_learnt(clients, r
                                                         [("Fiscornio 1", "fiscornio", "flugelhorn.bb")])
     upload(ana)
     upload(berta)
-    ana_job, berta_job = reader.jobs
+    ana_job = reader.jobs[0]
     catalog = machine(ana, ana_job, "/instruments", method="GET")
     assert catalog.status_code == 200
     body = catalog.json()
     assert "flugelhorn.bb" in [item["id"] for item in body["instruments"]]
     assert "fiscorn" in next(item for item in body["instruments"] if item["id"] == "flugelhorn.bb")["aliases"]
     assert body["learned"] == ["fiscornio"]
+    machine(ana, ana_job, "/result", json={"error": "Solo se pedía el catálogo."})   # Berta's reading goes next
+    berta_job = reader.jobs[1]
     assert machine(berta, berta_job, "/instruments", method="GET").json()["learned"] == []
     assert machine(ana, {**ana_job, "token": "otro"}, "/instruments", method="GET").status_code == 401
 
@@ -684,3 +686,80 @@ def test_a_work_without_doubts_has_none(clients, reader):  # noqa: F811
     machine(ana, reader.jobs[0], "/result", json={"musicxml": MUSICXML.decode()})
     work_id = ana.get("/pdf-imports/" + created.json()["id"]).json()["work_id"]
     assert ana.get("/works/" + work_id).json()["reading_doubts"] == []
+
+
+# --- the queue of readings (2026-12-29): GitHub keeps one reading running and one waiting, and cancels the waiting one
+# when a third arrives. ScoreMaster keeps its own queue and sends a reading to GitHub only when the one before it has
+# ended, so every uploaded work is read in its turn and none is lost.
+
+def _status(client, created):
+    return client.get("/pdf-imports/" + created.json()["id"]).json()
+
+
+def _as_silent_since(engine, created, minutes):
+    from sqlalchemy import text
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE pdf_imports SET updated_at = now() - make_interval(mins => :minutes) "
+                                "WHERE id = :id"), {"minutes": minutes, "id": created.json()["id"]})
+
+
+def test_a_reading_uploaded_while_another_is_read_waits_its_turn_in_scoremaster(clients, reader):  # noqa: F811
+    ana, berta = clients
+    first, second, third = upload(ana, title="Primera"), upload(berta, title="Segunda"), upload(ana, title="Tercera")
+    assert [response.status_code for response in (first, second, third)] == [202, 202, 202]
+    assert [job["title"] for job in reader.jobs] == ["Primera"], "GitHub gets one reading at a time"
+    assert _status(berta, second)["status"] == "waiting" and _status(berta, second)["ahead"] == 1
+    assert _status(ana, third)["status"] == "waiting" and _status(ana, third)["ahead"] == 2
+
+    assert machine(ana, reader.jobs[0], "/result", json={"musicxml": MUSICXML.decode()}).status_code == 202
+    assert [job["title"] for job in reader.jobs] == ["Primera", "Segunda"], "the next one goes when the work arrives"
+    assert _status(berta, second)["status"] == "queued"
+    assert _status(ana, third)["ahead"] == 1
+
+    assert machine(berta, reader.jobs[1], "/result", json={"error": "No se pudo leer la página 1."}).status_code == 202
+    assert [job["title"] for job in reader.jobs] == ["Primera", "Segunda", "Tercera"], "a failed reading lets the next go"
+    assert machine(ana, reader.jobs[2], "/result", json={"musicxml": MUSICXML.decode()}).status_code == 202
+    assert _status(ana, third)["status"] == "done"
+
+
+def test_a_waiting_reading_has_no_token_until_it_is_sent(clients, reader):  # noqa: F811
+    ana, _ = clients
+    upload(ana, title="Primera")
+    waiting = upload(ana, title="Segunda")
+    job = dict(reader.jobs[0], callback=reader.jobs[0]["callback"].rsplit("/", 1)[0] + "/" + waiting.json()["id"])
+    assert machine(ana, job, "/files/0", method="GET").status_code == 401, "the token of another job opens nothing"
+    machine(ana, reader.jobs[0], "/result", json={"musicxml": MUSICXML.decode()})
+    second = reader.jobs[1]
+    assert second["token"] != reader.jobs[0]["token"]
+    assert machine(ana, second, "/files/0", method="GET").content == PDF
+
+
+def test_a_waiting_reading_is_never_given_up_for_waiting(clients, reader, postgres_engine):  # noqa: F811
+    ana, _ = clients
+    upload(ana, title="Primera")
+    waiting = upload(ana, title="Segunda")
+    machine(ana, reader.jobs[0], "/progress", json={"pages_done": 3, "pages_total": 90})
+    _as_silent_since(postgres_engine, waiting, 120)
+    assert _status(ana, waiting)["status"] == "waiting"
+
+
+def test_a_reading_that_stopped_telling_is_given_up_and_the_next_one_goes(clients, reader, postgres_engine):  # noqa: F811
+    """Its owner may never come back to look at it: whoever waits behind it moves the queue."""
+    ana, berta = clients
+    lost = upload(ana, title="Perdida")
+    waiting = upload(berta, title="Siguiente")
+    _as_silent_since(postgres_engine, lost, 31)
+    assert _status(berta, waiting)["status"] == "queued"
+    assert [job["title"] for job in reader.jobs] == ["Perdida", "Siguiente"]
+    assert _status(ana, lost)["status"] == "failed"
+
+
+def test_github_refusing_a_reading_that_waited_is_told_to_its_owner(clients, reader):  # noqa: F811
+    ana, _ = clients
+    upload(ana, title="Primera")
+    waiting = upload(ana, title="Segunda")
+    reader.fails = True
+    machine(ana, reader.jobs[0], "/result", json={"musicxml": MUSICXML.decode()})
+    assert _status(ana, waiting) == {"status": "failed", "pages_done": 0, "pages_total": 0,
+                                     "error": "No se pudo poner en marcha el lector de PDF. Vuelve a subir el PDF.",
+                                     "work_id": None}

@@ -9,8 +9,12 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID, insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from backend.application.pdf_imports import FINISHED, REPAIRS_VERSION, PdfImport
+from backend.application.pdf_imports import FINISHED, IN_GITHUB, REPAIRS_VERSION, PdfImport
 from backend.infrastructure.analysis_repository import Base
+
+
+# The queue of readings, one for the whole app (2026-12-29).
+QUEUE_LOCK = 1812
 
 
 class StoredPdfImport(Base):
@@ -64,10 +68,10 @@ class PostgresPdfImportRepository:
     def __init__(self, engine: Engine):
         self.engine = engine
 
-    def create(self, user_id: UUID, kind: str, title: str, files: list[tuple[str, bytes]], token_sha256: str,
-               band_profile: dict, total_minutes: int) -> PdfImport:
-        row = StoredPdfImport(id=uuid4(), user_id=user_id, kind=kind, title=title[:200], status='queued',
-                              token_sha256=token_sha256, band_profile=band_profile, total_minutes=total_minutes)
+    def create(self, user_id: UUID, kind: str, title: str, files: list[tuple[str, bytes]], band_profile: dict,
+               total_minutes: int) -> PdfImport:
+        row = StoredPdfImport(id=uuid4(), user_id=user_id, kind=kind, title=title[:200], status='waiting',
+                              band_profile=band_profile, total_minutes=total_minutes)
         with Session(self.engine, expire_on_commit=False) as session, session.begin():
             session.add(row)
             session.flush()
@@ -93,6 +97,39 @@ class PostgresPdfImportRepository:
             row = session.execute(select(StoredPdfImportFile.name, StoredPdfImportFile.content).where(
                 StoredPdfImportFile.import_id == import_id, StoredPdfImportFile.position == position)).first()
             return (row.name, bytes(row.content)) if row else None
+
+    def file_names(self, import_id: UUID) -> list[str]:
+        with Session(self.engine) as session:
+            return list(session.scalars(select(StoredPdfImportFile.name).where(StoredPdfImportFile.import_id == import_id)
+                                        .order_by(StoredPdfImportFile.position)))
+
+    def in_github(self) -> list[PdfImport]:
+        with Session(self.engine) as session:
+            return [_import(row) for row in session.scalars(select(StoredPdfImport)
+                                                            .where(StoredPdfImport.status.in_(IN_GITHUB)))]
+
+    def take_next(self, token_sha256: str) -> Optional[PdfImport]:
+        with Session(self.engine, expire_on_commit=False) as session, session.begin():
+            # Two requests at once (an upload and a poll) never send two readings: the second waits for the first here.
+            session.execute(select(func.pg_advisory_xact_lock(QUEUE_LOCK)))
+            if session.scalar(select(StoredPdfImport.id).where(StoredPdfImport.status.in_(IN_GITHUB)).limit(1)):
+                return None
+            row = session.scalars(select(StoredPdfImport).where(StoredPdfImport.status == 'waiting')
+                                  .order_by(StoredPdfImport.created_at, StoredPdfImport.id).limit(1)).first()
+            if row is None:
+                return None
+            row.status, row.token_sha256, row.updated_at = 'queued', token_sha256, func.now()
+            session.flush()
+            session.refresh(row)
+            return _import(row)
+
+    def ahead(self, import_id: UUID) -> int:
+        with Session(self.engine) as session:
+            created = select(StoredPdfImport.created_at).where(StoredPdfImport.id == import_id).scalar_subquery()
+            return session.scalar(select(func.count()).select_from(StoredPdfImport).where(
+                StoredPdfImport.id != import_id,
+                or_(StoredPdfImport.status.in_(IN_GITHUB),
+                    (StoredPdfImport.status == 'waiting') & (StoredPdfImport.created_at <= created)))) or 0
 
     def _update(self, import_id: UUID, **values) -> None:
         with Session(self.engine) as session, session.begin():
