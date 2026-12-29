@@ -35,7 +35,7 @@ def user_id(postgres_engine):
 
 def test_the_progress_of_a_reading_does_not_bring_its_file(postgres_engine, statements, user_id):
     imports = PostgresPdfImportRepository(postgres_engine)
-    found = imports.create(user_id, "score", "Obra", [("obra.pdf", b"%PDF")], "token", {}, 60)
+    found = imports.create(user_id, "score", "Obra", [("obra.pdf", b"%PDF")], {}, 60)
     imports.received(found.id, MUSICXML)
     statements.clear()
     assert imports.for_owner(user_id, found.id).status == "analysing"
@@ -46,7 +46,8 @@ def test_the_progress_of_a_reading_does_not_bring_its_file(postgres_engine, stat
 
 def test_the_reader_is_recognised_without_bringing_its_file(postgres_engine, statements, user_id):
     imports = PostgresPdfImportRepository(postgres_engine)
-    found = imports.create(user_id, "score", "Obra", [("obra.pdf", b"%PDF")], "token", {}, 60)
+    found = imports.create(user_id, "score", "Obra", [("obra.pdf", b"%PDF")], {}, 60)
+    assert imports.take_next("token").id == found.id
     statements.clear()
     assert imports.for_reader(found.id, "token").id == found.id
     assert not any("musicxml" in statement for statement in statements)

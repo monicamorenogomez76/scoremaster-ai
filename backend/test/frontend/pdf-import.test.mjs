@@ -47,6 +47,8 @@ test('a reading starts with the files, its kind and the rehearsal minutes', asyn
 test('the director follows the reading in words', async () => {
   fakeServer({ 'GET /pdf-imports/imp-1': [200, { status: 'reading', pages_done: 7, pages_total: 20, error: null, work_id: null }] });
   assert.equal((await pdfImportStatus('imp-1')).pages_done, 7);
+  assert.equal(pdfStatusText({ status: 'waiting', ahead: 1 }), 'En cola: hay una lectura antes que esta. Empieza sola cuando termine…');
+  assert.equal(pdfStatusText({ status: 'waiting', ahead: 3 }), 'En cola: hay 3 lecturas antes que esta. Empieza sola cuando le toque…');
   assert.equal(pdfStatusText({ status: 'queued' }), 'En cola en GitHub: el lector arranca en un minuto o dos…');
   assert.equal(pdfStatusText({ status: 'preparing' }), 'Preparando el lector (copista)…');
   assert.equal(pdfStatusText({ status: 'reading', pages_done: 0, pages_total: 0 }), 'Preparando la lectura…');
