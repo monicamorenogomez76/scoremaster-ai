@@ -78,6 +78,7 @@ def test_an_account_downloads_what_it_keeps_and_nothing_of_the_others(engine):
     assert data["account"][0]["email"] == "ana@banda.org"
     assert [work["file_name"] for work in data["works"]] == ["high_register.musicxml"]
     assert data["invitations"][0]["main_instrument"] == "Oboe"
+    assert data["plans_in_progress"] == []
     assert {event["event"] for event in data["security_log"]} >= {"registered"}
     scores = [name for name in archive.namelist() if name.startswith("partituras/")]
     assert len(scores) == 1 and archive.read(scores[0]) == (SCORES / "high_register.musicxml").read_bytes()

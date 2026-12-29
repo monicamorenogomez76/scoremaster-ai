@@ -19,6 +19,7 @@ PERCUSSION_LABEL_ES = "Percusionistas"
 # Instruments whose player reads several staves at once.
 SINGLE_PLAYER_SECTIONS = {"keyboard"}
 DRUM_SET = "drum_set"
+CRASH_CYMBALS = "crash_cymbals"
 
 
 def _voice_numbers(part, identity) -> tuple[int, ...]:
@@ -30,23 +31,37 @@ def _voice_numbers(part, identity) -> tuple[int, ...]:
     return (staff,)
 
 
-def _percussion_players(part, identity) -> int:
-    """One player per paper unless two instruments sound at once (2026-11-05: bass drum and cymbals together are two);
-    what the PDF prints wins. Lines alone say nothing of a marimba's chords or both drums of the timpani: they count
-    only on a paper that names its instruments, all without a pitch of their own."""
+def percussion_instruments(part) -> tuple:
+    """The instruments a percussion paper names, in its name or declared in the MusicXML; None for those the catalog
+    does not know."""
     metadata = part.metadata
-    if metadata.players:
-        return metadata.players
-    if identity.canonical_id == DRUM_SET:
-        return 1
-    if metadata.simultaneous_instruments:
-        return metadata.simultaneous_instruments
-    listed = listed_percussion(metadata.part_name or part.name) or tuple(
+    return listed_percussion(metadata.part_name or part.name) or tuple(
         {found.canonical_id: found for found in (match_instrument_name(name).identity for name in metadata.instrument_names)
          if found}.values())
-    if metadata.simultaneous_lines and len(listed) > 1 and not any(found and found.sound for found in listed):
-        return min(len(listed), metadata.simultaneous_lines)
-    return 1
+
+
+def percussion_need(part, identity) -> tuple[int, bool]:
+    """Players of a percussion paper and whether that is sure. One player per paper unless two instruments sound at once
+    (2026-11-05: bass drum and cymbals together are two); what the PDF prints wins. Lines alone say nothing of a marimba's
+    chords or both drums of the timpani: they count only on a paper that names its instruments, all without a pitch of
+    their own. Two at once is sure only with the crash cymbals, which take both hands: a snare drum and a suspended cymbal
+    are one player with a stick in each hand, unless the snare drum takes both sticks (Mónica, 2026-12-29)."""
+    metadata = part.metadata
+    if metadata.players:
+        return metadata.players, True
+    if identity.canonical_id == DRUM_SET:
+        return 1, True
+    listed = percussion_instruments(part)
+    players = 1
+    if metadata.simultaneous_instruments:
+        players = metadata.simultaneous_instruments
+    elif metadata.simultaneous_lines and len(listed) > 1 and not any(found and found.sound for found in listed):
+        players = min(len(listed), metadata.simultaneous_lines)
+    return players, players == 1 or any(found and found.canonical_id == CRASH_CYMBALS for found in listed)
+
+
+def _percussion_players(part, identity) -> int:
+    return percussion_need(part, identity)[0]
 
 
 def compute_band_fit(score: Score, band_profile: dict[str, int]) -> dict:

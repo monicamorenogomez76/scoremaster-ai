@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityStatus } from './ActivityStatus.jsx';
-import { proposalActivity } from './progress.js';
+import { planActivity } from './progress.js';
 import { AgendaCalendar } from './AgendaCalendar.jsx';
 import { listWorks } from './library.js';
 import { agendaTime, blockTypeOptions, createRehearsal, deleteRehearsal, duplicateBlock, moveBlock, proposalBlocks, proposeRehearsal, todayIso, updateRehearsal } from './rehearsals.js';
@@ -41,6 +41,7 @@ export function RehearsalEditor({ rehearsal, onSaved, onCancel }) {
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [proposing, setProposing] = useState(false);
+  const [ahead, setAhead] = useState(0);
   const [replacing, setReplacing] = useState(false);
   const [proposalNote, setProposalNote] = useState('');
   const heading = useRef(null);
@@ -64,9 +65,9 @@ export function RehearsalEditor({ rehearsal, onSaved, onCancel }) {
   };
   // The app fills the agenda from the analysis of the chosen works; the director reviews it.
   const propose = async () => {
-    setReplacing(false); setProposing(true); setError('');
+    setReplacing(false); setProposing(true); setAhead(0); setError('');
     try {
-      const proposal = await proposeRehearsal(draft.work_ids, Number(draft.duration_minutes) || 0);
+      const proposal = await proposeRehearsal(draft.work_ids, Number(draft.duration_minutes) || 0, job => setAhead(job.ahead));
       setBlocks(() => proposalBlocks(proposal).map(block => keyed({ ...block, minutes: String(block.minutes),
         work_id: block.work_id || '', sections: block.sections.join(', ') })));
       const skipped = proposal.omitted_works.map(item => item.title);
@@ -111,7 +112,7 @@ export function RehearsalEditor({ rehearsal, onSaved, onCancel }) {
           : <button id="propose-agenda" type="button" className="primary-action" disabled={proposing || draft.work_ids.length === 0}
               onClick={askPropose}>{proposing ? t('Calculando…') : t('Proponer agenda')}</button>}
       </div>
-      <ActivityStatus id="agenda-activity" label={proposing ? proposalActivity('agenda', draft.work_ids.length) : ''} />
+      <ActivityStatus id="agenda-activity" label={proposing ? planActivity('agenda', draft.work_ids.length, ahead) : ''} />
       <p id="agenda-time" className={time.exceeded ? 'agenda-time is-over' : 'agenda-time'} aria-live="polite">
         {t('Asignado: {assigned} de {total} minutos', { assigned: time.assigned, total: Number(draft.duration_minutes) || 0 })} · {time.exceeded
           ? t('sobran {count} (exceso)', { count: time.exceeded }) : t('quedan {count}', { count: time.remaining })}

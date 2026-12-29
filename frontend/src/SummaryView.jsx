@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { gradeScaleOf, gradeText } from './labels.js';
-import { listConcerts, nextConcert, nextConcertText } from './concerts.js';
+import { concertCountdown, listConcerts, nextConcert, nextConcertText } from './concerts.js';
 import { listPriorities, listWorks } from './library.js';
 import { blockWorkText, listRehearsals, listReviewPriorities, nextRehearsal, rehearsalDateText, summaryPriorityRows,
   todayIso } from './rehearsals.js';
@@ -66,7 +66,13 @@ export function SummaryView({ active, user, hidden, onNavigate, onOpenWork, onOp
             {gradeOf(work.id) != null && <> · <strong>{t('Grado {grade}', { grade: gradeOf(work.id) })}</strong></>}</span>)}
         </span>}</span>
     : t('Lo que necesitas para dirigir la próxima sesión.');
-  return <View name="summary" active={active} eyebrow={t('Resumen')} title={t('Tu próximo ensayo, preparado')}
+  // Escenario (2026-12-29): with a concert ahead, its title and the days left head the summary, as on a stage clock;
+  // the description below still says it in words.
+  const countdown = concert ? concertCountdown(concert) : '';
+  const title = countdown
+    ? <>{concert.concert.title} <span className="concert-countdown" aria-hidden="true">{countdown}</span></>
+    : t('Tu próximo ensayo, preparado');
+  return <View name="summary" active={active} eyebrow={t('Resumen')} title={title}
     description={description} action={action}>
     {error && <p className="result-supporting" role="alert">{error}</p>}
     <div className="summary-layout">

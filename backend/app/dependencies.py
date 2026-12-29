@@ -27,6 +27,8 @@ from backend.infrastructure.mailer import mailer_from_env
 from backend.infrastructure.ai_usage_repository import PostgresAiUsageRepository
 from backend.infrastructure.omr_dispatcher import configured_dispatcher
 from backend.infrastructure.pdf_import_repository import PostgresPdfImportRepository
+from backend.infrastructure.plan_job_repository import PostgresPlanJobRepository
+from backend.application.plan_jobs import InMemoryPlanJobRepository, PlanJobRepository
 from backend.infrastructure.ai.demo_provider import DemoExplanationProvider
 from backend.infrastructure.ai.gemini_provider import shared_provider, shared_analysis_provider, shared_review_provider
 from backend.infrastructure.explanation_cache import PostgresExplanationCache
@@ -154,6 +156,17 @@ def get_concert_repository() -> ConcertRepository:
         return PostgresConcertRepository(analysis_engine())
     except ValueError as exc:
         raise HTTPException(status_code=503, detail=STORAGE_UNAVAILABLE) from exc
+
+
+_plans_in_memory = InMemoryPlanJobRepository()
+
+
+def get_plan_job_repository() -> PlanJobRepository:
+    """The queue of rehearsal proposals and concert plans (2026-12-29); without a database it lives in memory."""
+    try:
+        return PostgresPlanJobRepository(analysis_engine())
+    except ValueError:
+        return _plans_in_memory
 
 
 def get_pdf_import_repository() -> PdfImportRepository:

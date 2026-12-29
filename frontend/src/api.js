@@ -43,6 +43,24 @@ export async function apiJson(url, options, fallback) {
   return response.status === 204 ? null : response.json();
 }
 
+// Rehearsal proposals and concert plans are calculated in turn on the server (2026-12-29): the request answers 202 with
+// the plan's place in the queue and the app asks for it until it is done. onWait hears each answer still waiting.
+export const planPolling = { pause: 1500, limit: 15 * 60 * 1000 };
+const waitFor = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export async function planResult(url, options, fallback, onWait) {
+  let job = await apiJson(url, options, fallback);
+  const until = Date.now() + planPolling.limit;
+  while (job.state === 'waiting' || job.state === 'running') {
+    onWait?.(job);
+    if (Date.now() > until) throw new Error(fallback);
+    await waitFor(planPolling.pause);
+    job = await apiJson('/plan-jobs/' + encodeURIComponent(job.id), {}, fallback);
+  }
+  if (job.state === 'failed') throw new Error(job.error || fallback);
+  return job.result;
+}
+
 async function postJson(url, body, fallback) {
   const response = await fetch(url, { method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'Accept-Language': currentLanguage() }, body: JSON.stringify(body) });

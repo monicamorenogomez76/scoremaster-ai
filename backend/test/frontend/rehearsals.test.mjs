@@ -95,7 +95,7 @@ test('the proposed agenda becomes editable blocks, each with its work', async ()
   assert.match(blocks[1].objective, /Registro agudo/);
   assert.ok(blocks.every(block => block.objective.length <= 500 && block.measures.length <= 40));
 
-  const calls = fakeServer({ 'POST /rehearsals/proposal': [200, proposal] });
+  const calls = fakeServer({ 'POST /rehearsals/proposal': [202, { id: 'j1', state: 'done', ahead: 0, result: proposal }] });
   assert.equal((await proposeRehearsal(['w1'], 60)).blocks.length, 4);
   assert.deepEqual(JSON.parse(calls[0].body), { work_ids: ['w1'], duration_minutes: 60 });
 });

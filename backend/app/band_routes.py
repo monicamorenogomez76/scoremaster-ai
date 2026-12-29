@@ -231,7 +231,8 @@ def _musician_work(item, work_id, title, result) -> dict:
     mine = musician_work(result or {}, item.instrument, item.part_number)
     passages = [{**passage, "status": item.marks.get((work_id, passage["part"], passage["measure_range"]))}
                 for passage in mine["passages"]]
-    return {"work_id": str(work_id), "title": title, "parts": mine["parts"], "passages": passages}
+    found = {"work_id": str(work_id), "title": title, "parts": mine["parts"], "passages": passages}
+    return {**found, "percussion": mine["percussion"]} if "percussion" in mine else found
 
 
 @router.get("/me/concerts/{concert_id}/works/{work_id}/file")

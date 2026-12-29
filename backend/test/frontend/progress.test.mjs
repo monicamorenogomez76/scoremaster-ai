@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityText, proposalActivity, slowNotice } from '../../../frontend/src/progress.js';
+import { activityText, proposalActivity, queueActivity, slowNotice } from '../../../frontend/src/progress.js';
 
 const SLOW_NOTICE = slowNotice();
 
@@ -31,4 +31,9 @@ test('a proposal says how many works it is reading', () => {
   assert.equal(proposalActivity('agenda', 1), 'Calculando la agenda con el análisis de 1 obra');
   assert.equal(proposalActivity('agenda', 3), 'Calculando la agenda con el análisis de 3 obras');
   assert.equal(proposalActivity('concert', 2), 'Calculando la planificación del concierto con el análisis de 2 obras');
+});
+
+test('a plan waiting its turn says how many go before it', () => {
+  assert.equal(queueActivity(1), 'En cola: hay 1 propuesta antes que esta');
+  assert.equal(queueActivity(3), 'En cola: hay 3 propuestas antes que esta');
 });

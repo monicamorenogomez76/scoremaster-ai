@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
 from backend.analyzers.band_fit import compute_band_fit
+from backend.analyzers.percussion_distribution import distribute_percussion
 from backend.analyzers.difficulty import compute_difficulty_score
 from backend.analyzers.rehearsal_plan import build_rehearsal_plan
 from backend.analyzers.tempo import compute_tempo_metrics, estimate_duration
@@ -65,6 +66,7 @@ def test_api_persists_exact_legacy_result_and_configuration(postgres_engine, rep
             'difficulty': compute_difficulty_score(score), 'tempo': compute_tempo_metrics(score),
             'duration': estimate_duration(score),
             'band_fit': compute_band_fit(score, profile),
+            'percussion': distribute_percussion(score, profile.get('percussion')),
             'rehearsal_plan': build_rehearsal_plan(score, 30)}
         assert payload == expected
         stored = repo.get(analysis_id)

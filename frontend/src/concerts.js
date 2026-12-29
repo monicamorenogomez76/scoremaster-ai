@@ -1,6 +1,6 @@
 // Concerts of the signed-in user: programme, weekly rehearsal pattern and the series of rehearsals
 // that prepares each one (decided 2026-10-06).
-import { apiJson } from './api.js';
+import { apiJson, planResult } from './api.js';
 import { proposalBlocks, rehearsalDateText } from './rehearsals.js';
 import { currentLanguage, dateLocale, t } from './i18n.js';
 
@@ -12,7 +12,8 @@ export const createConcert = concert => apiJson('/concerts', send('POST', concer
 export const updateConcert = (id, concert) => apiJson(path(id), send('PUT', concert), t('No se pudo guardar el concierto.'));
 export const deleteConcert = id => apiJson(path(id), { method: 'DELETE' }, t('No se pudo eliminar el concierto.'));
 // The series is proposed from the director's day; nothing is saved until it is reviewed.
-export const proposeConcertPlan = (id, today) => apiJson(path(id) + '/plan', send('POST', { today }), t('No se pudo proponer la planificación.'));
+export const proposeConcertPlan = (id, today, onWait) => planResult(path(id) + '/plan', send('POST', { today }),
+  t('No se pudo proponer la planificación.'), onWait);
 export const saveConcertPlan = (id, today, rehearsals) => apiJson(path(id) + '/rehearsals', send('PUT', { today, rehearsals }),
   t('No se pudo guardar la planificación.'));
 
@@ -92,6 +93,9 @@ export function nextConcertText({ concert, remaining, days }, today) {
       t(remaining === 1 ? '{count} ensayo' : '{count} ensayos', { count: remaining })]),
   ].join(' · ');
 }
+
+// Escenario (2026-12-29): the days left to the next concert, as a stage clock beside its title; nothing on the day.
+export const concertCountdown = ({ days }) => (days > 0 ? t(days === 1 ? '−{count} día' : '−{count} días', { count: days }) : '');
 
 // Next step of the next concert for the summary assistant (decided 2026-10-06): review the
 // rehearsal already held, replan after a review newer than the plan, plan a concert without series,

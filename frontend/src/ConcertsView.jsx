@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityStatus } from './ActivityStatus.jsx';
-import { proposalActivity } from './progress.js';
+import { planActivity } from './progress.js';
 import { AgendaCalendar } from './AgendaCalendar.jsx';
 import { ConcertEditor } from './ConcertEditor.jsx';
-import { concertProgress, daysUntil, listConcerts, monthGrid, phaseLabel, planItemsToSave, proposeConcertPlan,
+import { concertCountdown, concertProgress, daysUntil, listConcerts, monthGrid, phaseLabel, planItemsToSave, proposeConcertPlan,
   saveConcertPlan, weekdays } from './concerts.js';
 import { dateLocale, t } from './i18n.js';
 import { RehearsalReview } from './RehearsalReview.jsx';
@@ -66,11 +66,12 @@ function ConcertPlanning({ concert, series, onChanged, onClose, onOpenBlock }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ahead, setAhead] = useState(0);
   const [reviewing, setReviewing] = useState(null);
   const progress = concertProgress(concert);
   const propose = async () => {
-    setBusy(true); setError('');
-    try { setPreview(await proposeConcertPlan(concert.id, todayIso())); }
+    setBusy(true); setAhead(0); setError('');
+    try { setPreview(await proposeConcertPlan(concert.id, todayIso(), job => setAhead(job.ahead))); }
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   const save = async () => {
@@ -98,7 +99,7 @@ function ConcertPlanning({ concert, series, onChanged, onClose, onOpenBlock }) {
       <button type="button" className="primary-action" disabled={busy} onClick={propose}>
         {busy && !preview ? t('Calculando…') : series.length ? t('Replanificar los ensayos siguientes') : t('Proponer planificación')}</button>
     </div>
-    <ActivityStatus id="concert-plan-activity" label={busy && !preview ? proposalActivity('concert', (concert.works || []).length) : ''} />
+    <ActivityStatus id="concert-plan-activity" label={busy && !preview ? planActivity('concert', (concert.works || []).length, ahead) : ''} />
     {error && <p className="result-supporting" role="alert">{error}</p>}
     {preview && <div className="plan-preview">
       <p className="proposal-note" role="status">{series.length ? t('Propuesta calculada con el análisis de cada obra y tus revisiones: revísala antes de guardar.')
@@ -139,7 +140,8 @@ export function ConcertsView({ active, hidden, onOpenBlock }) {
     const progress = concertProgress(concert);
     return <li key={concert.id} className="works-item concert-item">
       <div className="works-copy">
-        <h3 className="works-title">{concert.title}</h3>
+        <h3 className="works-title">{concert.title}{concertCountdown({ days: daysUntil(concert.date, today) }) &&
+          <> <span className="concert-countdown" aria-hidden="true">{concertCountdown({ days: daysUntil(concert.date, today) })}</span></>}</h3>
         <p className="result-supporting">{[rehearsalDateText(concert), concert.place, daysLeftText(concert, today)].filter(Boolean).join(' · ')}</p>
         <p className="works-summary">{concert.works.map(work => work.title).join(' · ') || t('Sin programa')}</p>
         <p className="table-supporting">{progress.total ? t('{reviewed} de {total} ensayos revisados', progress) : t('Sin ensayos planificados')}</p>

@@ -7,6 +7,10 @@ import re
 from typing import Optional
 
 EN = {
+    # Plans calculated in turn (2026-12-29)
+    "No se pudo calcular la propuesta. Vuelve a intentarlo.": "The proposal could not be calculated. Try again.",
+    "Ya tienes varias propuestas calculándose. Espera a que terminen.": "You already have several proposals being calculated. Wait until they finish.",
+    "La propuesta ya no está: vuelve a pedirla.": "The proposal is no longer there: ask for it again.",
     # Corrected notes (2026-11-22)
     "La obra no tiene correcciones.": "The work has no corrections.",
     "El silencio que queda no se puede escribir con estas figuras.": "The rest left cannot be written with these note values.",

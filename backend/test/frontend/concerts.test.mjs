@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  assistantStep, concertProgress, createConcert, daysUntil, nextConcert, nextConcertText, listConcerts, monthGrid, patternDates, phaseLabel, planItemsToSave,
+  assistantStep, concertCountdown, concertProgress, createConcert, daysUntil, nextConcert, nextConcertText, listConcerts, monthGrid, patternDates, phaseLabel, planItemsToSave,
   proposeConcertPlan, saveConcertPlan, weekdayOptions,
 } from '../../../frontend/src/concerts.js';
 
@@ -58,7 +58,7 @@ test('concerts are listed, created, planned and their series saved', async () =>
   const calls = fakeServer({
     'GET /concerts': [200, { concerts: [{ id: 'c1' }] }],
     'POST /concerts': [201, { id: 'c1' }],
-    'POST /concerts/c1/plan': [200, { rehearsals: [], kept: [] }],
+    'POST /concerts/c1/plan': [202, { id: 'j1', state: 'done', ahead: 0, result: { rehearsals: [], kept: [] } }],
     'PUT /concerts/c1/rehearsals': [200, { rehearsals: [] }],
   });
   assert.deepEqual(await listConcerts(), [{ id: 'c1' }]);
@@ -103,4 +103,11 @@ test('the assistant suggests the next step of the next concert', () => {
   const replanned = { ...next, updated_at: '2026-10-14T09:00:00Z' };
   assert.deepEqual(assistantStep([concert], [reviewed, replanned], today), { step: 'next', concert, rehearsal: replanned });
   assert.deepEqual(assistantStep([concert], [reviewed, { ...next, fixed: true }], today).step, 'next', 'a fixed rehearsal is not replanned');
+});
+
+// Escenario (2026-12-29): the summary opens with the next concert and the days left, as on a stage clock.
+test('the countdown of the next concert says the days left, and nothing on the day itself', () => {
+  assert.equal(concertCountdown({ days: 42 }), '−42 días');
+  assert.equal(concertCountdown({ days: 1 }), '−1 día');
+  assert.equal(concertCountdown({ days: 0 }), '');
 });
