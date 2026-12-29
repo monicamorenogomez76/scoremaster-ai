@@ -31,7 +31,7 @@ from backend.app.concert_routes import router as concert_router
 from backend.app.evaluation_routes import router as evaluation_router
 from backend.app.instrument_routes import (confirmable_ids, learn_confirmations, load_instrument_catalog,
                                            router as instrument_router)
-from backend.app.plan_job_routes import router as plan_job_router
+from backend.app.plan_job_routes import JOBS as plan_jobs_worker, router as plan_job_router
 from backend.app.rehearsal_routes import router as rehearsal_router
 from backend.app.pdf_routes import OneReadingAtATime, router as pdf_router
 from backend.app.stored_scores import kept_work, prepare_in_own_process, prepare_missing_works, timeline_in_own_process
@@ -64,6 +64,8 @@ async def lifespan(app):
         pass   # no database: the seed catalog, and no usage recorded
     # Works uploaded before are read once in the background, so the first proposal or passage after
     # a deploy does not wait minutes for music21 (Render's free plan, 2026-10-07).
+    # Plans asked before the restart are calculated now (2026-12-29).
+    plan_jobs_worker.start()
     score_store, playback_store = get_score_store(), get_playback_store()
     read_large_works_with(timeline_in_own_process if preparation_enabled() else None)
     if preparation_enabled() and score_store is not None and playback_store is not None:

@@ -80,9 +80,9 @@ def _ok(response, what: str) -> dict:
 
 def _planned(client, response, what: str) -> dict:
     """A concert plan is calculated in turn outside the request (2026-12-29): the seed waits for it in its own process."""
-    from backend.application import plan_jobs
+    from backend.app.plan_job_routes import JOBS
     job = _ok(response, what)
-    plan_jobs.JOBS.wait()
+    JOBS.wait()
     answer = _ok(client.get("/plan-jobs/" + job["id"]), what)
     if answer.get("state") != "done":
         raise RuntimeError("No se pudo crear {} de la demo: {}".format(what, answer.get("error")))
