@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from backend.analyzers.band_fit import compute_band_fit
+from backend.analyzers.percussion_distribution import distribute_percussion
 import logging
 
 from backend.analyzers.difficulty import DIFFICULTY_VERSION, compute_difficulty_score
@@ -35,6 +36,8 @@ def _result(score, profile: dict, total_minutes: int) -> dict:
         "tempo": compute_tempo_metrics(score),
         "duration": estimate_duration(score),
         "band_fit": compute_band_fit(score, profile),
+        # Who plays each percussion paper with the band's percussionists (2026-12-29).
+        "percussion": distribute_percussion(score, profile.get("percussion")),
         "rehearsal_plan": build_rehearsal_plan(score, total_minutes, difficulty),
     }
 
