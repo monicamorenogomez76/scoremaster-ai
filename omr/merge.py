@@ -196,11 +196,12 @@ def _by_name(reference: list, page: list, same) -> list[int] | None:
 
 
 def join_pages(pages: list[bytes], title: str, names: list[str] | None = None, labels: list | None = None,
-               same=None) -> bytes:
+               same=None, instrument_change=None) -> bytes:
     """The pages of one PDF, staff by staff, aligned with the fullest page; names, one per staff, name them (the
     instruments written beside a score's staves). labels, the names beside each page's staves when its text gives
     them, place the staves of a page that shows fewer (2026-11-02, «Arabian Dances»: its percussion section is printed
-    alone); otherwise clef and key do."""
+    alone); otherwise clef and key do. instrument_change(name, other) says when another name beside a staff is another
+    instrument its player takes up (2026-12-29: the soloist's marimba and vibraphone)."""
     staves = [_staves(xml) for xml in pages]
     labels = labels if labels and len(labels) == len(pages) else [None] * len(pages)
     widest = max((len(page) for page in staves), default=0)
@@ -209,18 +210,25 @@ def join_pages(pages: list[bytes], title: str, names: list[str] | None = None, l
     reference = [_signature(staff) for staff in staves[fullest]] if fullest is not None else []
     reference_names = labels[fullest] if fullest is not None else None
     joined: list[list[stream.Measure]] = [[] for _ in reference]
+    beside: list[list[tuple[int, str]]] = [[] for _ in reference]
     for number, page in enumerate(staves):
         by_name = (_by_name(reference_names, labels[number], same) if same and reference_names and labels[number]
                    and len(page) < len(reference) else None)
         mapping = by_name or _align(reference, [_signature(staff) for staff in page])
         model = max((_measures(staff) for staff in page), key=len, default=[])
+        page_labels = labels[number] if labels[number] and len(labels[number]) == len(page) else None
         for index in range(len(reference)):
             found = [_measures(page[at]) for at, target in enumerate(mapping) if target == index]
+            named = [page_labels[at] for at, target in enumerate(mapping) if target == index and page_labels and page_labels[at]]
+            if found and named:
+                beside[index].append((len(joined[index]) + 1, named[0]))
             joined[index].extend(found[0] if found else [_lost_rest(measure) for measure in model])
     if not (names and len(names) == len(joined)):
         # The names beside the reference page's staves, where it has them (a staff of a group has none).
         names = [(reference_names[number - 1] if reference_names and len(reference_names) == len(joined)
                   and reference_names[number - 1] else f"Parte {number}") for number in range(1, len(joined) + 1)]
+    changes = [_instruments_played(found, instrument_change) for found in beside] if instrument_change else []
+    names = [played[0][1] if played else name for name, played in zip(names, changes or [None] * len(names))]
     parts = [_part(name, measures) for name, measures in zip(names, joined)]
     # Where each page of the PDF starts (2026-11-22): the viewer turns its pages there, as the PDF does.
     starts, at = [], 0
@@ -236,7 +244,61 @@ def join_pages(pages: list[bytes], title: str, names: list[str] | None = None, l
     for part in parts:
         if first_page:
             _first_attributes(part, first_page[0])
-    return _write(title, parts)
+    return _with_instrument_changes(_write(title, parts), changes)
+
+
+def _instruments_played(beside: list[tuple[int, str]], instrument_change) -> list[tuple[int, str]]:
+    """(first measure, name) of each instrument a staff plays in turn, by the names beside it page by page; empty when it
+    plays one. A name is another instrument only when instrument_change says so: a misread name changes nothing."""
+    played: list[tuple[int, str]] = []
+    for measure, name in beside:
+        if not played:
+            played.append((measure, name))
+        elif instrument_change(played[-1][1], name):
+            played.append((measure, name))
+    return played if len(played) > 1 else []
+
+
+def _with_instrument_changes(xml: bytes, changes: list[list[tuple[int, str]]]) -> bytes:
+    """Each staff that plays several instruments declares them, in the order it takes them up, and changes to each one
+    where it starts (MusicXML 4.0: a <sound> with an <instrument-change>); ScoreMaster makes a part of each instrument."""
+    if not any(changes):
+        return xml
+    score_parts = iter(range(len(changes)))
+    ids: dict[int, list[str]] = {}
+
+    def declared(match: re.Match) -> bytes:
+        index = next(score_parts, None)
+        block = match.group(0).decode("utf-8")
+        if index is None or not changes[index]:
+            return match.group(0)
+        part_id = re.search(r'id="([^"]+)"', block).group(1)
+        instruments = list(dict.fromkeys(name for _, name in changes[index]))
+        ids[index] = [f"{part_id}-M{instruments.index(name) + 1}" for _, name in changes[index]]
+        added = "".join(f'<score-instrument id="{part_id}-M{number}"><instrument-name>{escape(name)}</instrument-name>'
+                        "</score-instrument>" for number, name in enumerate(instruments, 1))
+        block = re.sub(r"<score-instrument\b.*?</score-instrument>", "", block, flags=re.S)
+        at = re.search(r"</part-name>(\s*<part-abbreviation>[^<]*</part-abbreviation>)?", block).end()
+        return (block[:at] + added + block[at:]).encode("utf-8")
+
+    xml = re.sub(rb"<score-part\b.*?</score-part>", declared, xml, flags=re.S)
+    parts = iter(range(len(changes)))
+
+    def changed(match: re.Match) -> bytes:
+        index = next(parts, None)
+        if index is None or index not in ids:
+            return match.group(0)
+        starts = {measure: instrument for (measure, _), instrument in list(zip(changes[index], ids[index]))[1:]}
+        number = iter(range(1, 1 << 30))
+
+        def measure(found: re.Match) -> bytes:
+            instrument = starts.get(next(number))
+            if instrument is None:
+                return found.group(0)
+            return found.group(0) + f'<sound><instrument-change id="{instrument}"/></sound>'.encode()
+        return re.sub(rb"<measure\b[^>]*>", measure, match.group(0))
+
+    return re.sub(rb"<part\b.*?</part>", changed, xml, flags=re.S)
 
 
 def shorten_upbeat(xml: bytes, printed: int | None) -> bytes:

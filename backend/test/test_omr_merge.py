@@ -618,3 +618,29 @@ def test_the_upbeat_stays_short_in_the_finished_work():
     score = converter.parseData(final_musicxml(joined, None, False, "score").decode(), format="musicxml")
     assert [measure.offset for measure in score.parts[0].getElementsByClass("Measure")] == [0.0, 4.0, 8.5]
     assert [measure.number for measure in score.parts[0].getElementsByClass("Measure")] == [1, 2, 3]
+
+
+# «Three Movements for an Imaginary City» (2026-12-29): the soloist plays the marimba in movements I and III and the
+# vibraphone in II, «Mar.» and «Vib.» beside its staff. The staff was named after one page, a vibraphone one: the whole
+# solo was a vibraphone and the marimba was nowhere. The part is named after its first page and changes instrument where
+# the name beside it does.
+def test_a_staff_whose_name_changes_to_another_mallet_instrument_changes_instrument(tmp_path):
+    pages = [page(2, 2, "C"), page(2, 2, "D"), page(2, 2, "E")]
+    labels = [["Fl.", "Mar."], ["Fl.", "Vib."], ["Fl.", "Mar."]]
+    mallets = {"Mar.", "Vib."}
+    joined = join_pages(pages, "Obra", names=["Flute", "Vib."], labels=labels, same=lambda a, b: a == b,
+                        instrument_change=lambda a, b: a != b and {a, b} <= mallets)
+    root, names, _ = parts_of(joined)
+    assert names == ["Flute", "Mar."], "named after the instrument it starts with"
+    soloist = root.find("part-list").findall("score-part")[1]
+    assert [item.findtext("instrument-name") for item in soloist.findall("score-instrument")] == ["Mar.", "Vib."]
+    vibraphone = soloist.findall("score-instrument")[1].get("id")
+    changes = [(measure.get("number"), change.get("id")) for measure in root.findall("part")[1].findall("measure")
+               for change in measure.iter("instrument-change")]
+    assert changes == [("3", vibraphone), ("5", soloist.findall("score-instrument")[0].get("id"))]
+    assert root.findall("part")[0].find(".//instrument-change") is None, "the flute changes nothing"
+    path = tmp_path / "obra.musicxml"
+    path.write_bytes(joined)
+    parsed = {part.name: [measure.number for measure in part.measures if any(not note.is_rest for note in measure.notes)]
+              for part in parse_musicxml(path).parts}
+    assert parsed["Mar."] == [1, 2, 5, 6] and parsed["Mar. (Vib.)"] == [3, 4], "each instrument a part of its own"

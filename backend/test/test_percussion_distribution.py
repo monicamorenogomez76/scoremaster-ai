@@ -131,3 +131,14 @@ def test_short_of_percussionists_a_doubtful_paper_for_two_goes_to_one():
                               ([3, 4], ["Percusión 3 (Bombo y Platos)"])]
     assert (result["missing"], result["groups"][1]["one_for_two"]) == (0, True)
     assert distribute_percussion(score, 3)["missing"] == 1
+
+
+def test_the_instruments_of_one_staff_are_one_percussionist():
+    """A staff that changes instrument is a part per instrument with one id (2026-12-29, «Three Movements»: the soloist's
+    marimba and vibraphone): one player plays them all, never two."""
+    from dataclasses import replace
+    marimba, vibraphone = paper("Marimba", playing=(1, 2, 7, 8)), paper("Marimba (Vibraphone)", playing=(4, 5))
+    vibraphone = replace(vibraphone, metadata=replace(vibraphone.metadata, part_id="Marimba", part_name="Vibraphone"))
+    result = distribute_percussion(work(marimba, vibraphone, paper("Timpani")), None)
+    assert people(result) == [([1], ["Marimba", "Marimba (Vibraphone)"]), ([2], ["Timpani"])]
+    assert result["required"] == 2

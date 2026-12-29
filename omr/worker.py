@@ -540,6 +540,17 @@ class Catalog:
 
 catalog = Catalog()
 
+
+def changes_instrument(left: str, right: str) -> bool:
+    """Two names beside one staff that are two instruments its player takes up in turn: two percussion instruments with a
+    pitch, as the soloist's marimba and vibraphone (2026-12-29, «Three Movements for an Imaginary City»). Any other name
+    that differs is a misread."""
+    if not catalog.ready:
+        return False
+    first, second = match_instrument_name(_flats(left)).identity, match_instrument_name(_flats(right)).identity
+    return bool(first and second and first.canonical_id != second.canonical_id
+                and all(found.section == "percussion" and found.sound for found in (first, second)))
+
 # The clef a name gives: «Baritone T.C.» and «Baritone B.C.» are two parts of one instrument (treble and bass clef).
 _CLEF_MARK = re.compile(r"\b([tb])\.?\s*c\b\.?|\b(treble|bass)\s+clef\b|\bclave\s+de\s+(sol|fa)\b", re.IGNORECASE)
 
@@ -1311,7 +1322,7 @@ def _score(pages: list[tuple[bytes, str]], title: str) -> tuple[bytes, list[str]
                       if found and _one_each(found)), None)
     # The names beside the staves place the staves of a page that shows fewer of them (2026-11-02).
     labels = [found or staff_labels(text, staves(xml)) for found, (xml, text) in zip(beside, pages)]
-    return join_pages([xml for xml, _ in pages], title, named, labels, same_part), named
+    return join_pages([xml for xml, _ in pages], title, named, labels, same_part, changes_instrument), named
 
 
 def printed_measures(text: str) -> int | None:

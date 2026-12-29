@@ -1882,3 +1882,18 @@ def test_the_percussion_parts_are_named_by_their_part_not_by_what_they_play():
         assert [(name, len(found)) for name, found, _ in groups] == [("Percussion 3 (2 player)", 4), ("Percussion 2 (1 player)", 2)]
     finally:
         worker.catalog = saved
+
+
+def test_a_staff_changes_instrument_only_between_two_mallet_instruments():
+    """«Three Movements for an Imaginary City» (2026-12-29): the soloist's staff says «Mar.» and, in movement II, «Vib.».
+    Another name beside a wind's staff is a misread, never a change of instrument."""
+    from backend.domain.instrument_catalog import seed_instruments
+    saved = worker.catalog
+    worker.catalog = worker.Catalog({"instruments": list(seed_instruments()), "learned": []})
+    try:
+        assert worker.changes_instrument("Mar.", "Vib.") and worker.changes_instrument("Vibraphone", "Marimba")
+        assert not worker.changes_instrument("Mar.", "Marimba"), "the same instrument"
+        assert not worker.changes_instrument("Fl.", "Ob."), "a misread wind name"
+        assert not worker.changes_instrument("Perc. 1", "Perc. 2"), "two percussion parts without a pitch"
+    finally:
+        worker.catalog = saved
