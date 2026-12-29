@@ -40,6 +40,11 @@ class InMemoryAccounts:
     def session_by_token_hash(self, token_hash):
         return self.sessions.get(token_hash)
 
+    def session_with_user(self, token_hash):
+        session = self.sessions.get(token_hash)
+        user = self.users.get(session.user_id) if session else None
+        return (session, user) if user else None
+
     def delete_session(self, token_hash):
         self.sessions.pop(token_hash, None)
 
