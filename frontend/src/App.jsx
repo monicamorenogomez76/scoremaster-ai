@@ -141,6 +141,8 @@ export function App({ session }) {
       passage.current.failed(error.message);
     }
   };
+  // An instrument of the difficulty tree opens its whole part on the score tab, to review and correct any measure.
+  const reviewPart = name => { setWorkTab('score'); fullScore.current.showPart(name); };
   const recalculate = () => (session.getFile() ? upload.recalculate() : addWork());
   // The edited template is saved for the user's next works; this analysis already sends it.
   const updateBand = () => {
@@ -179,8 +181,8 @@ export function App({ session }) {
       onCloseRehearsal={() => setRehearsalEditing(null)}
       rehearsalReviewing={rehearsalReviewing} onReviewRehearsal={rehearsal => { setRehearsalEditing(null); setRehearsalReviewing(rehearsal); navigate('rehearsal'); }}
       onCloseReview={() => setRehearsalReviewing(null)} onUserChanged={setUser} onWorkRenamed={named => setAnalysis(previous => previous && { ...previous, data: { ...previous.data, ...named }, revision: previous.revision + 1 })} onAccountDeleted={() => { setUser(null); upload.reset(); setNotice(t('Tu cuenta y tus datos se han borrado.')); }} onBandDraftChange={setBandDraft}
-      minutes={minutes} onMinutesChange={setMinutes} onRecalculate={recalculate} onUpdateBand={updateBand} onConfirmInstruments={confirmInstruments} onBandActivated={bandActivated} onOpenWork={upload.openWork} onOpenPassage={workspace.openPassage} onOpenBlock={openBlock} onOpenEvaluationPassage={openEvaluationPassage} onOpenMusicianPassage={openMusicianPassage}
-      scoreViewer={<FullScoreViewer ref={fullScore} session={session} workId={analysis?.data?.work_id}
+      minutes={minutes} onMinutesChange={setMinutes} onRecalculate={recalculate} onUpdateBand={updateBand} onConfirmInstruments={confirmInstruments} onBandActivated={bandActivated} onOpenWork={upload.openWork} onOpenPassage={workspace.openPassage} onReviewPart={reviewPart} onOpenBlock={openBlock} onOpenEvaluationPassage={openEvaluationPassage} onOpenMusicianPassage={openMusicianPassage}
+      scoreViewer={<FullScoreViewer ref={fullScore} session={session} workId={analysis?.data?.work_id} parts={analysis?.data?.parts}
         onSaved={() => analysis?.data?.work_id && upload.openWork(analysis.data.work_id, { navigate: false })} />} />
     <PassageDialog ref={passage} session={session} />
     <PrivacyPolicy />

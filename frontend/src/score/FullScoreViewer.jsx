@@ -10,20 +10,26 @@ import { Icon, TransportBar } from './TransportBar.jsx';
 import { useTransport } from './useTransport.js';
 import { currentLanguage, t } from '../i18n.js';
 import { saveEdits } from '../noteCorrections.js';
+import { displayInstrumentName } from '../labels.js';
 
-const readyMessage = () => t('Todas las voces · pulsa Reproducir para cargar los sonidos.');
+const readyMessage = part => part ? t('{part} · pulsa Reproducir para escuchar su parte.', { part: displayInstrumentName(part) })
+  : t('Todas las voces · pulsa Reproducir para cargar los sonidos.');
+// A part reviewed alone sounds alone through the whole work, pickup measure included.
+const wholePart = part => ({ instrument: part, firstMeasure: 0, lastMeasure: 999999 });
 
 // Whole score with all voices, page navigation, zoom and ensemble playback; with workId, the map of the work can be drawn
-// above the measures (2026-11-20).
-export function FullScoreViewer({ ref, session, workId, onSaved }) {
+// above the measures (2026-11-20); with parts, one of them can be reviewed alone through the whole work (2026-12-29).
+export function FullScoreViewer({ ref, session, workId, parts = [], onSaved }) {
   const section = useRef(null), container = useRef(null), renderer = useRef(null);
   const [view, setView] = useState({ visible: false, status: '', busy: false, page: '', canPrevious: false, canNext: false, zoomLabel: 'Auto', loaded: false, editing: false, edits: 0 });
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState({ text: '', error: false });
   const saveRef = useRef(null);
   const [measures, setMeasures] = useState(() => keptMeasures());
+  // The part reviewed alone, as the analysis names it; '' shows all the voices.
+  const [part, setPart] = useState('');
   const transport = useTransport({
-    prepare: onStatus => preparePlayback(session.getFile(), null, onStatus),
+    prepare: onStatus => preparePlayback(session.getFile(), part ? wholePart(part) : null, onStatus),
     onPosition: (measure, playing) => renderer.current?.follow(measure, playing),
     stoppedMessage: t('Detenido.'),
   });
@@ -58,6 +64,16 @@ export function FullScoreViewer({ ref, session, workId, onSaved }) {
 
   const stop = () => { transport.reset(); renderer.current.hideMarker(); };
 
+  // Another work opens with all its voices; the same work, saved or recalculated, keeps the part.
+  const choosePart = name => {
+    const chosen = name || '';
+    setPart(chosen);
+    renderer.current.hideMarker();
+    transport.reset(readyMessage(chosen));
+    renderer.current.setPart(chosen || null, chosen && displayInstrumentName(chosen));
+  };
+  useEffect(() => { setPart(''); renderer.current.setPart(null); }, [workId]);
+
   // The changes made on the score are saved together; the work then opens again with them (2026-11-23).
   // A figure comes as extra: it is saved at once with the changes waiting.
   const save = async (extra = []) => {
@@ -84,9 +100,14 @@ export function FullScoreViewer({ ref, session, workId, onSaved }) {
   }, [view.edits]);
   const toggleEditing = () => { setSaveMessage({ text: '', error: false }); renderer.current.setEditing(!view.editing); };
   useImperativeHandle(ref, () => ({
-    load() { transport.reset(readyMessage()); return renderer.current.load(); },
+    load() { transport.reset(readyMessage(part)); return renderer.current.load(); },
     clear() { transport.reset(); renderer.current.clear(); },
     stop,
+    // From another tab: the part of an instrument, to review it whole.
+    showPart(name) {
+      choosePart(name);
+      requestAnimationFrame(() => section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
   }));
 
   const chooseMeasures = event => {
@@ -134,6 +155,11 @@ export function FullScoreViewer({ ref, session, workId, onSaved }) {
       </details>
     </div>}
     <div className="score-toolbar" aria-label={t('Navegación de la partitura completa')}>
+      {parts.length > 1 && <label className="score-measures score-part" htmlFor="score-part">{t('Parte')}
+        <select id="score-part" value={part} disabled={!view.loaded} onChange={event => choosePart(event.target.value)}>
+          <option value="">{t('Todas las voces')}</option>
+          {parts.map(name => <option key={name} value={name}>{displayInstrumentName(name)}</option>)}
+        </select></label>}
       {tool('score-prev', t('Página anterior'), () => renderer.current.previous(), <Icon path="m15 4-8 8 8 8 2-2-6-6 6-6z" />, !view.canPrevious)}
       <span id="score-page" className="score-page-label">{view.page}</span>
       {tool('score-next', t('Página siguiente'), () => renderer.current.next(), <Icon path="m9 4 8 8-8 8-2-2 6-6-6-6z" />, !view.canNext)}
