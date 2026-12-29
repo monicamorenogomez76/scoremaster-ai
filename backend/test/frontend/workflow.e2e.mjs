@@ -197,6 +197,32 @@ try {
   await page.locator('#notation-close').click();
   assert.equal(await page.locator('#notation-dialog').isVisible(), false);
   console.log('PASS: one passage action opens notation with playback controls and no autoplay');
+  // Not only its critical passages (2026-12-29): an instrument opens its whole part on the score, and the director goes back
+  // to all the voices from the score itself.
+  if (!(await page.locator('#upload-form').isVisible())) await page.locator('#add-work').click();
+  await page.locator('#file').setInputFiles({ name: 'evaluation_study.musicxml', mimeType: 'application/xml', buffer: readFileSync(new URL('../../../test-scores/evaluation_study.musicxml', import.meta.url)) });
+  await page.waitForFunction(() => !document.querySelector('#upload-form button[type=submit]').disabled);
+  await page.locator('#upload-form button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('#full-score-rendering svg') && document.querySelector('#full-score-status').getAttribute('aria-busy') === 'false');
+  const staves = () => page.evaluate(() => document.querySelectorAll('#full-score-rendering .vf-clef').length);
+  const together = await staves();
+  assert.deepEqual(await page.locator('#score-part option').allTextContents(), ['Todas las voces', 'Flauta', 'Clarinete', 'Tuba']);
+  await page.locator('#work-tab-difficulty').click();
+  await page.locator('#difficulty-content .tree-node').first().click();
+  const family = await page.locator('#difficulty-content .tree-node').count();
+  assert.ok(family > 0);
+  await page.locator('#difficulty-content .tree-node').first().click();
+  const instrument = (await page.locator('#difficulty-content .result-metric').textContent()).trim();
+  await page.locator('#review-whole-part').click();
+  assert.equal(await page.locator('#work-tab-score').getAttribute('aria-selected'), 'true');
+  await page.waitForFunction(name => document.querySelector('#full-score-status').textContent.startsWith(name + ' · notación original'), instrument);
+  assert.equal(await page.locator('#score-part option:checked').textContent(), instrument);
+  assert.ok(await staves() < together, 'only the chosen part is drawn');
+  assert.match(await page.locator('#ensemble-status').textContent(), /pulsa Reproducir para escuchar su parte/);
+  await page.locator('#score-part').selectOption('');
+  await page.waitForFunction(() => document.querySelector('#full-score-status').textContent.startsWith('Todas las voces · notación original'));
+  assert.equal(await staves(), together);
+  console.log('PASS: an instrument opens its whole part on the score, and all the voices come back');
   const longScore = score('Flute').replace(/<measure number="1">[\s\S]*?<\/measure>/, Array.from({ length: 45 }, (_, i) => `<measure number="${70 + i}">${i === 0 ? '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : ''}<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note></measure>`).join(''));
   await page.evaluate(async source => {
     window.scoremasterWorkspace.setFile(new File([source], 'synthetic-long.musicxml'), source);

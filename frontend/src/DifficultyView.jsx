@@ -18,7 +18,7 @@ function TreeNode({ title, grade, onSelect, children }) {
 
 const passageCount = count => t(count === 1 ? '{count} pasaje crítico' : '{count} pasajes críticos', { count });
 
-function DifficultyTree({ difficulty, onOpenPassage }) {
+function DifficultyTree({ difficulty, onOpenPassage, onReviewPart }) {
   const [family, setFamily] = useState(null);
   const [instrument, setInstrument] = useState(null);
   const families = difficulty.by_family || {}, instruments = difficulty.by_instrument || {};
@@ -59,6 +59,10 @@ function DifficultyTree({ difficulty, onOpenPassage }) {
           <Bar percent={Number(value) / scale.indexMax * 100} />
           <strong>{Number(value).toFixed(1)}</strong>
         </div>)}</div>
+      {/* Not only its critical passages: the whole part, on the score, to review and correct any measure (2026-12-29). */}
+      {onReviewPart && <p className="tree-part-actions">
+        <button id="review-whole-part" type="button" className="secondary-action" onClick={() => onReviewPart(instrument)}>{t('Revisar su parte completa')}</button>
+      </p>}
       <h3 className="tree-passage-heading">{t('Pasajes a revisar')}</h3>
       {selected.length === 0
         ? <p className="result-empty">{t('No se han detectado pasajes críticos para este instrumento.')}</p>
@@ -178,12 +182,12 @@ export function PublishedGrades({ workId, grade }) {
 }
 
 // Explorer from family to instrument, below the dashboard of the analysis view.
-export function DifficultyPanel({ data, onOpenPassage }) {
+export function DifficultyPanel({ data, onOpenPassage, onReviewPart }) {
   return <div id="difficulty-content" className="view-content">
     <section className="result-section result-section--wide">
       <h2>{t('Dificultad por familias e instrumentos')}</h2>
       <p className="result-supporting">{t('Explora de la familia al instrumento y abre la partitura en el pasaje señalado.')}</p>
-      <DifficultyTree difficulty={data.difficulty || {}} onOpenPassage={onOpenPassage} />
+      <DifficultyTree difficulty={data.difficulty || {}} onOpenPassage={onOpenPassage} onReviewPart={onReviewPart} />
     </section>
   </div>;
 }

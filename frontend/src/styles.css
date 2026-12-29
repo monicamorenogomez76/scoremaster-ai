@@ -233,6 +233,7 @@ input[type=range] { background: transparent; }
 .tree-dimension { display: grid; grid-template-columns: minmax(130px, 1fr) 2fr auto; gap: 12px; align-items: center; }
 .tree-dimension .family-bar { height: 8px; }
 .tree-passage-heading { margin-top: 20px !important; }
+.tree-part-actions { margin: 16px 0 0; }
 .tree-passage-title { display: block; margin-bottom: 6px; }
 .passage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .passage-open, .video-result, .video-load {

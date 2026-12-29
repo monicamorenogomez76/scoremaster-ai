@@ -137,10 +137,17 @@ export const pageStartFor = (first, measure) => first + Math.floor((measure - fi
 
 const idle = { visible: false, status: '', busy: false, page: '', canPrevious: false, canNext: false, zoomLabel: 'Auto', loaded: false, uneven: null };
 
+// What a page says it shows: every voice, or the part the director chose to review (2026-12-29).
+const shownLabel = (part, first, last) => part
+  ? t('{part} · notación original · compases {first}–{last}', { part, first, last })
+  : t('Todas las voces · notación original · compases {first}–{last}', { first, last });
+
 // Renders the whole ensemble with OpenSheetMusicDisplay, in pages of up to four measures in a single line.
 // React owns the controls; this object owns only the notation inside `container`.
 export function createFullScoreRenderer({ container, session, filter, bounds, createDisplay, onChange, nextFrame, onSave, onDuration, measures = null }) {
   let score = null, rendering = 0, snapshot = idle, overlay = null;
+  // One part (or staff) of the work reviewed alone through the whole work, as the analysis names it; null: all the voices.
+  let part = null, partLabel = null;
   // Editing on the score: the pending changes, and the note selected by its place and pitch (2026-11-23).
   let editing = false, edits = [], selection = null, selectAfter = null;
   // After saving, the work opens again on the same page with the same note selected.
@@ -199,7 +206,7 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
         staging.style.width = width + 'px';
         staging.style.position = 'absolute'; staging.style.visibility = 'hidden';
         container.append(staging);
-        const pageXml = applyEdits(filter(state.source, null, state.pageStart + '-' + end), edits);
+        const pageXml = applyEdits(filter(state.source, part, state.pageStart + '-' + end), edits);
         const xml = pageXml.trimStart().startsWith('<?xml') ? pageXml : '<?xml version="1.0" encoding="UTF-8"?>\n' + pageXml;
         // Such a line is the last of what is drawn: stretched to the width, or half of it stayed blank.
         display = createDisplay(staging, { autoResize: false, backend: 'svg', drawTitle: false,
@@ -218,7 +225,7 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
       staging.style.position = ''; staging.style.visibility = '';
       state.staging = staging; state.display = display;
       container.replaceChildren(staging); container.scrollTop = 0; container.scrollLeft = 0;
-      publish({ status: t('Todas las voces · notación original · compases {first}–{last}', { first: state.pageStart, last: end }), busy: false });
+      publish({ status: shownLabel(part && partLabel, state.pageStart, end), busy: false });
       drawn(state);
       if (editing && (selectAfter || !selection)) selectOnPage(selectAfter);
       else if (editing) tell();
@@ -351,7 +358,7 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
     edits = []; selection = null;
     score = null; rendering++;
     container.replaceChildren();
-    publish({ ...idle, editing, edits: 0 });
+    publish({ ...idle, editing, edits: 0, part });
   }
 
   async function load() {
@@ -452,6 +459,17 @@ export function createFullScoreRenderer({ container, session, filter, bounds, cr
       return renderPage();
     },
     resetZoom() { if (score) { score.zoom = 1; fit(); } },
+    // Shows one part alone (its name in the analysis, label as it is shown) or, with null, all the voices again, from the
+    // line in view. Its changes are kept: they name the part they belong to.
+    setPart(name, label = name) {
+      part = name || null; partLabel = part && (label || part);
+      selection = null; selectAfter = null;
+      publish({ part });
+      if (!score) return;
+      score.starts = [];
+      if (!score.lines) score.pageStart = pageStartFor(score.first, score.pageStart);
+      return renderPage();
+    },
     // Follow playback: turn the page when the sounding measure leaves it, otherwise move the marker.
     follow(measure, playing) {
       if (!score || measure === undefined) return;
