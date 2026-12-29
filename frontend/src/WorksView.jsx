@@ -41,7 +41,7 @@ export function WorksList({ visible, revision, onOpen, busy }) {
     {error && <p className="result-supporting" role="alert">{error}</p>}
     {works && works.length === 0 && <div className="empty-workspace"><h3>{t('Aún no hay obras')}</h3><p>{t('Añade una partitura MusicXML para analizarla y guardarla aquí. Solo tú puedes verlas.')}</p></div>}
     {works && works.length > 0 && shown.length === 0 && <p className="result-supporting">{t('Ninguna obra coincide con la búsqueda.')}</p>}
-    {shown.length > 0 && <ul className="works-list">{shown.map(work =>
+    {shown.length > 0 && <ul className="works-list works-grid">{shown.map(work =>
       <li key={work.id} className="works-item">
         <div className="works-copy">
           <h3 className="works-title">{work.title}</h3>
