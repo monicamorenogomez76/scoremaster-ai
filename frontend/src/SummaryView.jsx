@@ -88,7 +88,7 @@ export function SummaryView({ active, user, hidden, onNavigate, onOpenWork, onOp
           <p>{t('Planifica el próximo ensayo con sus obras y su agenda para tenerlo aquí.')}</p></div>}
         {next && <>
           <p className="result-supporting">{[rehearsalDateText(next), t('{minutes} minutos', { minutes: next.duration_minutes }), next.place].filter(Boolean).join(' · ')}</p>
-          <AgendaCalendar blocks={next.blocks} start={next.time} onOpenBlock={onOpenBlock} lanes />
+          <AgendaCalendar blocks={next.blocks} start={next.time} onOpenBlock={onOpenBlock} />
           {next.blocks.length === 0 && <p className="result-supporting">{t('Este ensayo aún no tiene agenda.')}</p>}
           {detail && next.blocks.length > 0 && <ol className="agenda-list">{next.blocks.map((block, index) => <li key={index} className="agenda-item">
                 <span className="agenda-number" aria-hidden="true">{index + 1}</span>
