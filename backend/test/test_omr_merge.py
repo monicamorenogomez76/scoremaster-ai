@@ -618,3 +618,58 @@ def test_the_upbeat_stays_short_in_the_finished_work():
     score = converter.parseData(final_musicxml(joined, None, False, "score").decode(), format="musicxml")
     assert [measure.offset for measure in score.parts[0].getElementsByClass("Measure")] == [0.0, 4.0, 8.5]
     assert [measure.number for measure in score.parts[0].getElementsByClass("Measure")] == [1, 2, 3]
+
+
+def meter_page(*staves: list[tuple[int, str | None]]) -> bytes:
+    """A score page: each staff a list of measures, (eighths it holds, time signature copista read there or None, and
+    "rest" for a measure rest)."""
+    part_list = "".join(f'<score-part id="P{n}"><part-name>Part {n}</part-name></score-part>' for n in range(1, len(staves) + 1))
+    body = ""
+    for n, measures in enumerate(staves, 1):
+        bars = ""
+        for number, (eighths, signature, *resting) in enumerate(measures, 1):
+            attributes = "<divisions>2</divisions>" if number == 1 else ""
+            if signature:
+                beats, beat_type = signature.split("/")
+                attributes += f"<time><beats>{beats}</beats><beat-type>{beat_type}</beat-type></time>"
+            notes = ("<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>" * eighths
+                     if not resting else f'<note><rest measure="yes"/><duration>{eighths}</duration></note>')
+            bars += f'<measure number="{number}">{f"<attributes>{attributes}</attributes>" if attributes else ""}{notes}</measure>'
+        body += f'<part id="P{n}">{bars}</part>'
+    return (f'<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list>{part_list}</part-list>'
+            f"{body}</score-partwise>").encode()
+
+
+def meters_of(xml: bytes) -> list[list[str | None]]:
+    """The time signature written in each measure of each staff, None where it writes none."""
+    return [[f"{measure.findtext('attributes/time/beats')}/{measure.findtext('attributes/time/beat-type')}"
+             if measure.find("attributes/time") is not None else None for measure in staff]
+            for staff in parts_of(xml)[2]]
+
+
+# «Three Movements for an Imaginary City» (2026-12-29): Dorico prints each time signature once, large, across the
+# staves of a group (woodwinds, clarinets, percussion). copista read the 7/8 of measure 4 on a few staves only, and the
+# 4/4 back in measure 5 on none: the parts measured differently in 104 of 310 measures. A measure of a score lasts the
+# same in every staff: the time signature read on any staff, or the length most staves hold, is everyone's.
+def test_a_time_signature_read_on_some_staves_of_a_page_is_every_staffs():
+    from omr.merge import agree_meters
+    first = meter_page([(8, "4/4"), (7, None), (8, None)],
+                       [(8, "4/4"), (7, None), (8, None)],
+                       [(8, "4/4"), (7, "7/8"), (8, None)],
+                       [(8, "4/4"), (8, None), (8, None)])
+    second = meter_page([(8, "4/4"), (7, None)], [(8, "4/4"), (7, None)], [(8, "4/4"), (7, None)], [(8, "4/4"), (6, None)])
+    fixed = agree_meters([first, second])
+    assert meters_of(fixed[0]) == [["4/4", "7/8", "4/4"]] * 4, "the 7/8 of one staff for all, and back to 4/4 after it"
+    assert meters_of(fixed[1]) == [["4/4", "7/8"]] * 4, "seven eighths in most staves without a signature read: 7/8"
+    lone = meter_page([(8, "4/4"), (6, None)], [(8, "4/4"), (8, None)], [(8, "4/4"), (8, None)])
+    assert meters_of(agree_meters([lone])[0]) == [["4/4", None]] * 3, "one staff unlike the others is a misread"
+    rests = meter_page(*[[(8, "4/4"), (7, None)]] * 3, *[[(8, "4/4"), (8, None, "rest")]] * 3)
+    assert meters_of(agree_meters([rests])[0]) == [["4/4", "7/8"]] * 6, "a measure rest says nothing of its length"
+    few = meter_page([(8, "4/4"), (7, None)], [(8, "4/4"), (7, None)], *[[(8, "4/4"), (8, None, "rest")]] * 3)
+    assert meters_of(agree_meters([few])[0]) == [["4/4", None]] * 5, "two staves alone are no new meter without its signature"
+    stray = meter_page([(8, "4/4"), (8, "3/4")], [(8, "4/4"), (8, None)], [(8, "4/4"), (8, None)], [(8, "4/4"), (6, None)])
+    assert meters_of(agree_meters([stray])[0]) == [["4/4", None]] * 4, "a signature one staff misread goes"
+    seen = meter_page([(6, "6/8"), (8, "4/4"), (6, None)], [(6, "6/8"), (8, None), (6, None)], [(6, "6/8"), (8, None), (6, None)])
+    assert meters_of(agree_meters([seen])[0]) == [["6/8", "4/4", "6/8"]] * 3, "three quarters back: the 6/8 of before, not 3/4"
+    split = meter_page([(8, "4/4"), (7, None)], [(8, "4/4"), (6, None)], [(8, "4/4"), (5, None)])
+    assert meters_of(agree_meters([split])[0]) == [["4/4", None]] * 3, "no length most staves hold: nothing changes"
