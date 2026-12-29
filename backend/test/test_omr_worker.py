@@ -1249,6 +1249,16 @@ def test_a_page_with_far_fewer_measures_than_the_parts_is_no_score(capsys):
     assert "no son la partitura general" in capsys.readouterr().out
 
 
+def test_one_part_read_far_too_long_does_not_throw_the_score_away(capsys):
+    """«Poble de foc» (2026-12-03): one part came out with more than twice the score's 270 measures, and the whole work was
+    taken from the parts. The parts' usual length decides, not the longest one."""
+    from backend.test.test_omr_merge import work
+    score = [(work(list("hhqq"), list("qqhh"), list("hhhh")), "")]
+    parts = [("Flauta", work(list("hhqq"))), ("Tuba", work(list("qqhh"))), ("Caja", work(list("hhhh") * 3))]
+    musicxml, source, _, _ = worker._checked_score(score, parts, "Obra")
+    assert source == "score"
+
+
 def test_parts_with_one_page_of_several_staves_give_the_work_of_the_parts(capsys):
     from backend.test.test_omr_merge import work
     flute, tuba = work(list("hhqqhhqq")), work(list("qqhhqqhh"))
@@ -1700,12 +1710,22 @@ def test_a_long_rest_the_printed_numbers_disprove_is_left_as_read():
     assert len(_rests_of(xml)) == 9 + 3 + 2, "16 + 9 is 25, but 25 + 3 + 13 is not 40: the third line stays as read"
 
 
-def test_without_the_next_line_s_number_only_a_rest_read_as_one_measure_is_lengthened():
+def test_without_the_next_line_s_number_no_rest_is_lengthened():
+    """«Poble de foc» (2026-12-29): a number over a rest that no printed measure number checks (a metronome mark, a rehearsal
+    number) made rests of 60 and 70 measures, and pages of 400. Unchecked, nothing changes."""
     Word = worker.Word
     lines = [(201.0, 53.0, [53.0, 200.0, 305.0]), (281.0, 53.0, [53.0, 325.0])]
     words = [Word("8", 245.0, 251.0, 188.0, 11.0), Word("13", 139.0, 151.0, 268.0, 11.0)]
-    assert _rests_of(worker.with_long_rests(_part_page({1}, 5), lines, words)) == [False] + [True] * 8 + [False] * 3, \
-        "the 8 over a rest is sure; the 13 over a measure of notes is not, with no number to check it"
+    assert len(_rests_of(worker.with_long_rests(_part_page({1}, 5), lines, words))) == 5
+
+
+def test_the_measure_number_of_a_line_is_read_a_little_after_where_the_staff_starts():
+    """«Poble de foc», page 83: the measure numbers are printed 9 points after the staff's start; taken for the number of a
+    rest, the «214» of the first line made a rest of 214 measures."""
+    Word = worker.Word
+    lines = [(66.0, 36.0, [36.0, 120.0, 200.0]), (132.0, 36.0, [36.0, 250.0])]
+    words = [Word("214", 45.0, 60.0, 57.0, 11.0), Word("60", 427.0, 439.0, 114.0, 11.0), Word("222", 45.0, 60.0, 123.0, 11.0)]
+    assert len(_rests_of(worker.with_long_rests(_part_page({0, 3}, 5), lines, words, 224))) == 5
 
 
 def test_a_score_page_is_left_as_read():

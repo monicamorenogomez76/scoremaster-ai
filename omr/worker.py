@@ -171,8 +171,9 @@ def with_tempos(xml: bytes, starts: list[float], marks: list[tuple[float, int, f
 # and the measure number printed at the start of each line checks it. Both are this far above the staff's top, in points
 # (13 and 15 in «Diabolus»); a triplet's 3 over the notes is closer (6).
 LINE_NUMBER_RISE = (9.0, 20.0)
-# The measure number of a line is printed where the staff starts, in points.
-LINE_NUMBER_SLACK = 6.0
+# The measure number of a line is printed where the staff starts, up to this far after it, in points (0 in «Diabolus», 9 in
+# «Poble de foc»); the number of a rest is printed over its measure, further on.
+LINE_NUMBER_SLACK = 15.0
 
 
 def next_page_number(words: list[Word], left: float) -> int | None:
@@ -186,8 +187,8 @@ def with_long_rests(xml: bytes, lines: list[tuple[float, float, list[float]]], w
                     following: int | None = None) -> bytes:
     """The page of one part, each staff a line of its own, with its long rests as many measures as they last. lines: the
     top, left and measure starts of each staff, in points, top to bottom; following: the number of the next page's first
-    line. A rest whose line the printed measure numbers disprove stays as read; without the next line's number, only a
-    rest read as one measure is lengthened."""
+    line. A rest is lengthened only when the printed measure numbers of its line and the next one confirm the count
+    (2026-12-29, «Poble de foc»: unchecked, a metronome mark or a rehearsal number over a rest made pages of 400 measures)."""
     resting = resting_measures(xml)
     if not lines or sum(len(starts) for _, _, starts in lines) != len(resting) or _staff_counts(xml) != [1]:
         return xml
@@ -195,10 +196,11 @@ def with_long_rests(xml: bytes, lines: list[tuple[float, float, list[float]]], w
     for top, left, starts in lines:
         above = [word for word in words if word.text.isdigit()
                  and top - LINE_NUMBER_RISE[1] <= word.middle <= top - LINE_NUMBER_RISE[0]]
-        printed = next((int(word.text) for word in above if abs(word.left - left) <= LINE_NUMBER_SLACK), None)
+        at_start = lambda word: -LINE_NUMBER_SLACK <= word.left - left <= LINE_NUMBER_SLACK
+        printed = next((int(word.text) for word in above if at_start(word)), None)
         rests = []
         for word in above:
-            if abs(word.left - left) > LINE_NUMBER_SLACK and int(word.text) >= 2:
+            if not at_start(word) and int(word.text) >= 2:
                 centre = (word.left + word.right) / 2
                 index = at + max((place for place, start in enumerate(starts) if start <= centre), default=0)
                 rests.append((index, int(word.text), resting[index]))
@@ -210,8 +212,6 @@ def with_long_rests(xml: bytes, lines: list[tuple[float, float, list[float]]], w
         if printed is not None and after is not None and after > printed:
             if after - printed == count + sum(length - 1 if read_as_one else length for _, length, read_as_one in rests):
                 chosen += rests
-        else:
-            chosen += [rest for rest in rests if rest[2]]
     return add_rests(xml, chosen) if chosen else xml
 
 
@@ -1349,10 +1349,12 @@ def _checked_score(pages: list[tuple[bytes, str]], files: list[tuple[str, bytes]
 
 
 def _too_short(score: bytes, files: list[tuple[str, bytes]]) -> bool:
-    """A score with less than half the measures of its longest part is no score (2026-11-25): one page of several staves
-    among the brass and percussion parts of «1812» gave the work 5 measures and left out its 19 parts."""
-    longest = max((measure_count(xml) for _, xml in files), default=0)
-    return measure_count(score) * 2 < longest
+    """A score with less than half the measures of its parts is no score (2026-11-25): one page of several staves among the
+    brass and percussion parts of «1812» gave the work 5 measures and left out its 19 parts. The parts' usual length (the
+    median) decides, not the longest: one part read far too long threw away the score of «Poble de foc» (2026-12-03)."""
+    counts = sorted(measure_count(xml) for _, xml in files)
+    usual = counts[len(counts) // 2] if counts else 0
+    return measure_count(score) * 2 < usual
 
 
 def _from_score(missing: list[str], order: list[str], score: list[tuple[bytes, str]], title: str) -> dict[str, bytes]:
