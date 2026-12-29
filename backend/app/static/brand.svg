@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- ScoreMaster (2026-10-26): the rows of a concert band seen from the podium, in the vermilion of the curtain. -->
+  <!-- ScoreMaster (2026-10-26, Escenario 2026-12-29): the rows of a concert band seen from the podium, in steel. -->
   <rect width="64" height="64" rx="16" fill="#15121a"/>
-  <g stroke="#ff7a59" stroke-width="5.5" stroke-linecap="round">
+  <g stroke="#9dbad0" stroke-width="5.5" stroke-linecap="round">
     <path d="M9 47a23 23 0 0 1 46 0"/>
     <path d="M19 47a13 13 0 0 1 26 0"/>
     <path d="M29 47a3 3 0 0 1 6 0"/>

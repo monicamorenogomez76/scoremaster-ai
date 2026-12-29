@@ -3,7 +3,7 @@ import { ActivityStatus } from './ActivityStatus.jsx';
 import { planActivity } from './progress.js';
 import { AgendaCalendar } from './AgendaCalendar.jsx';
 import { ConcertEditor } from './ConcertEditor.jsx';
-import { concertProgress, daysUntil, listConcerts, monthGrid, phaseLabel, planItemsToSave, proposeConcertPlan,
+import { concertCountdown, concertProgress, daysUntil, listConcerts, monthGrid, phaseLabel, planItemsToSave, proposeConcertPlan,
   saveConcertPlan, weekdays } from './concerts.js';
 import { dateLocale, t } from './i18n.js';
 import { RehearsalReview } from './RehearsalReview.jsx';
@@ -140,7 +140,8 @@ export function ConcertsView({ active, hidden, onOpenBlock }) {
     const progress = concertProgress(concert);
     return <li key={concert.id} className="works-item concert-item">
       <div className="works-copy">
-        <h3 className="works-title">{concert.title}</h3>
+        <h3 className="works-title">{concert.title}{concertCountdown({ days: daysUntil(concert.date, today) }) &&
+          <> <span className="concert-countdown" aria-hidden="true">{concertCountdown({ days: daysUntil(concert.date, today) })}</span></>}</h3>
         <p className="result-supporting">{[rehearsalDateText(concert), concert.place, daysLeftText(concert, today)].filter(Boolean).join(' · ')}</p>
         <p className="works-summary">{concert.works.map(work => work.title).join(' · ') || t('Sin programa')}</p>
         <p className="table-supporting">{progress.total ? t('{reviewed} de {total} ensayos revisados', progress) : t('Sin ensayos planificados')}</p>

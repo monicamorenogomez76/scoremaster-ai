@@ -67,6 +67,10 @@ const leftText = seconds => (seconds == null ? '' : ' · ' + (seconds < 60 ? t('
 // Each step of the reading in words (2026-10-28: the wait had no news), with the time left while reading.
 export function pdfStatusText(status, remaining = null) {
   switch (status?.status) {
+    // ScoreMaster's own queue (2026-12-29): GitHub reads one work at a time and loses the third one waiting.
+    case 'waiting': return status.ahead === 1
+      ? t('En cola: hay una lectura antes que esta. Empieza sola cuando termine…')
+      : t('En cola: hay {count} lecturas antes que esta. Empieza sola cuando le toque…', { count: status.ahead });
     case 'queued': return t('En cola en GitHub: el lector arranca en un minuto o dos…');
     case 'preparing': return t('Preparando el lector (copista)…');
     case 'reading': return status.pages_total

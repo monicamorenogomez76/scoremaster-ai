@@ -34,7 +34,7 @@ export function AppShell({ hidden, user, notice, view, onNavigate, onSignOut, up
   // The sections sit in a bar across the top (chosen 2026-10-25); on a narrow screen they fold behind «Menú».
   return <div id="app-shell" className="app-shell" hidden={hidden}>
     <header className="topbar">
-      <div className="topbar-brand"><img className="brand-logo" src="/static/brand.svg?v=2" alt="" width="36" height="36" /><span>ScoreMaster</span></div>
+      <div className="topbar-brand"><img className="brand-logo" src="/static/brand.svg?v=3" alt="" width="36" height="36" /><span>ScoreMaster</span></div>
       <button id="mobile-menu-button" className="mobile-menu-button" type="button" aria-controls="app-menu"
         aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}>{t('Menú')}</button>
       <div id="app-menu" className={'topbar-menu' + (menuOpen ? ' is-open' : '')}>

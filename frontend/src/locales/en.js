@@ -196,6 +196,8 @@ export const en = {
   'Ensayo': 'Rehearsal',
   'falta {count} día': '{count} day to go',
   'faltan {count} días': '{count} days to go',
+  '−{count} día': '−{count} day',
+  '−{count} días': '−{count} days',
   '{count} ensayo': '{count} rehearsal',
   '{count} ensayos': '{count} rehearsals',
   'No se pudieron cargar los conciertos.': 'Could not load the concerts.',
@@ -345,6 +347,8 @@ export const en = {
   'falta menos de un minuto': 'less than a minute left',
   'queda un minuto': 'one minute left',
   'quedan unos {minutes} minutos': 'about {minutes} minutes left',
+  'En cola: hay una lectura antes que esta. Empieza sola cuando termine…': 'Queued: there is one reading before this one. It starts by itself when that one ends…',
+  'En cola: hay {count} lecturas antes que esta. Empieza sola cuando le toque…': 'Queued: there are {count} readings before this one. It starts by itself when its turn comes…',
   'En cola en GitHub: el lector arranca en un minuto o dos…': 'Queued on GitHub: the reader starts in a minute or two…',
   'Preparando el lector (copista)…': 'Preparing the reader (copista)…',
   'Leyendo la página {done} de {total}{left}…': 'Reading page {done} of {total}{left}…',
@@ -1361,4 +1365,31 @@ export const en = {
   'Me cuesta': 'I find it hard',
   'No se pudo cargar cómo llevan los músicos sus pasajes.': 'How the musicians are doing with their passages could not be loaded.',
   'No se pudo guardar cómo llevas el pasaje.': 'How you are doing with the passage could not be saved.',
+  // Percussion distribution (2026-12-29).
+  '{first} y {last}': '{first} and {last}',
+  'Percusionista {number}': 'Percussionist {number}',
+  'Percusionistas {numbers}': 'Percussionists {numbers}',
+  'con {seconds} s de silencio': 'with {seconds} s of silence',
+  'casi sin silencio': 'with hardly any silence',
+  'Se reparten los instrumentos entre los dos.': 'The two of them share out the instruments.',
+  'Se reparten los instrumentos entre ellos.': 'They share out the instruments.',
+  'Faltan percusionistas: lo toca uno solo si cada instrumento va con una mano.': 'Short of percussionists: one plays it alone if each instrument goes with one hand.',
+  '{part}: coinciden dos instrumentos en los compases {measures}. Si cada uno se toca con una mano, puede tocarlo un solo percusionista.':
+    '{part}: two instruments sound at once in measures {measures}. If each one is played with one hand, one percussionist can play it.',
+  '{who}: pasa de {from} a {to} en el compás {measure} {silence}. Comprueba si le da tiempo a cambiar.':
+    '{who}: goes from {from} to {to} at measure {measure} {silence}. Check there is time to change.',
+  'Falta 1 percusionista para tocar todos los papeles.': '1 more percussionist is needed to play every part.',
+  'Faltan {count} percusionistas para tocar todos los papeles.': '{count} more percussionists are needed to play every part.',
+  'Sin papel en esta obra: {who}.': 'No part in this work: {who}.',
+  'No tienes papel de percusión en esta obra.': 'You have no percussion part in this work.',
+  'Compartes este papel con el percusionista {number}: repartid los instrumentos entre vosotros.':
+    'You share this part with percussionist {number}: share out the instruments between you.',
+  'Compartes este papel con los percusionistas {numbers}: repartid los instrumentos entre vosotros.':
+    'You share this part with percussionists {numbers}: share out the instruments between you.',
+  'Pasas de {from} a {to} en el compás {measure} {silence}: habla con el director si no te da tiempo a cambiar.':
+    'You go from {from} to {to} at measure {measure} {silence}: tell the director if there is no time to change.',
+  'Reparto de la percusión': 'Percussion distribution',
+  'Quién toca cada papel de percusión con los percusionistas de la plantilla. Es una propuesta: repártelos como prefieras.':
+    'Who plays each percussion part with the percussionists of the line-up. It is a proposal: share them out as you prefer.',
+  'Dudas para el director': 'Doubts for the director',
 };

@@ -88,6 +88,7 @@ EN = {
     "No se encontró la lectura del PDF.": "The reading of the PDF was not found.",
     "La lectura de PDF no está configurada en este servidor.": "PDF reading is not set up on this server.",
     "No se pudo poner en marcha el lector de PDF. Inténtalo de nuevo.": "Could not start the PDF reader. Try again.",
+    "No se pudo poner en marcha el lector de PDF. Vuelve a subir el PDF.": "Could not start the PDF reader. Upload the PDF again.",
     "Elige qué tiene el PDF: detectar solo, partitura general o particellas.": "Choose what the PDF holds: detect it, full score or parts.",
 
     # Bands and instruments

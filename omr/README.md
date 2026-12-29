@@ -29,8 +29,11 @@ le entrega el PDF y recibe la obra.
 2. **Lectura.** La primera máquina lee todas las páginas con copista-2m, cuatro a la vez.
 3. **Segunda lectura.** Las páginas que salen con menos pentagramas o con compases de más se releen con copista-28m, más lento
    y preciso. Las otras tres máquinas adelantan ese trabajo.
-4. **Unión.** Las páginas de un guion se unen pentagrama a pentagrama. Los instrumentos se reconocen por el texto del margen o
-   por OCR, con el catálogo de ScoreMaster.
+4. **Unión.** Las páginas de un guion se unen pentagrama a pentagrama. Un pentagrama que el lector ve dos veces, a un punto de
+   distancia (pasa en los escaneos torcidos), vuelve a ser uno. Los instrumentos se reconocen por el texto del margen o
+   por OCR, con el catálogo de ScoreMaster; el OCR que lee «Tpts. l-2» se entiende como «Tpts. 1-2». Una página con el
+   título de la obra arriba empieza una particella aunque el OCR no lea su nombre. Los nombres que el OCR junta («BbTrumpet3») se
+   separan, y el ruido del OCR no se toma por un nombre.
 5. **Guion y particellas.** Si el PDF trae ambos, la obra sale del guion y cada particella sirve para comprobarlo: los compases
    en los que no coinciden se entregan como dudosos, para que los revise el director. Una página suelta de varios
    pentagramas con menos de la mitad de compases que las particellas no se toma por el guion.

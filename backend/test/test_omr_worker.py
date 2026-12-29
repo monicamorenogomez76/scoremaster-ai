@@ -1221,6 +1221,33 @@ def test_a_page_without_text_like_the_first_pages_is_a_first_page(tmp_path):
     assert worker.title_pages(str(pdf), [2, 3, 4], references=[]) == set()
 
 
+@pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="needs poppler-utils")
+def test_a_scanned_first_page_whose_ocr_names_no_instrument_is_a_first_page(tmp_path, full_catalog):
+    # «Parade of the Charioteers» (2026-12-29): the OCR of the bass clarinet's first page read the title and no name, and
+    # the page went to the clarinet 3; the first pages of four trumpets, all to the trumpet 1 (345 measures).
+    from PIL import Image, ImageDraw
+
+    def sheet(title: bool) -> Image.Image:
+        image = Image.new("L", (850, 1100), 255)
+        draw = ImageDraw.Draw(image)
+        if title:
+            draw.rectangle((150, 30, 700, 120), fill=0)
+        for top in range(200 if title else 80, 1000, 120):
+            for line in range(5):
+                draw.line((60, top + line * 10, 800, top + line * 10), fill=0, width=2)
+        return image
+
+    pdf = tmp_path / "parts.pdf"
+    first, *rest = [sheet(title) for title in (True, False, True, False, True, False)]
+    first.save(pdf, save_all=True, append_images=rest)
+    path = str(pdf)
+    texts = {(path, 1): "PARADE OF THE CHARIOTEERS\nBb Clarinet 3\nArranged by Marco", (path, 2): "- Bb Clarinet 3 -",
+             (path, 3): "CIIARIOTEERS\nPARADEOF THE\"BEN\nfr ttu9l(6lr", (path, 4): "- Bass Clarinet' -",
+             (path, 5): "PARADE OF THE\nArranged by Marco", (path, 6): "- Bb Trumpet 2 -"}
+    found = worker._first_pages([("parts.pdf", path)], [6], texts, {path: 1})
+    assert found == {(1, 3), (1, 5)}, "the named first page needs nothing: its name starts the part"
+
+
 # The score first (2026-11-17): the work is the score's when its parts agree with it, named after them.
 def test_a_score_its_parts_agree_with_is_the_work(capsys):
     from backend.test.test_omr_merge import work
@@ -1349,6 +1376,29 @@ def test_a_scanned_page_keeps_its_scan(tmp_path):
 def test_a_part_belongs_to_the_staff_it_shares(full_catalog):
     assert worker.same_part("Flute 1", "Fls. 1 2") and worker.same_part("Flute 2", "Fls. 1 2")
     assert not worker.same_part("Flute 1", "Flute 2") and not worker.same_part("Flute 3", "Fls. 1 2")
+
+
+def test_a_scan_s_ocr_that_runs_the_words_of_a_name_together_still_names_the_part(full_catalog):
+    # «Parade of the Charioteers» (2026-12-29): the OCR of its parts reads «- Bb Trumpet2 -», «- BbTrumpét3 -» and
+    # «SnareDrum»; the trumpets 2 and 3 came out as «Parte 22» and «Parte 23».
+    assert worker.instrument_name("- Bb Trumpet2 -\n(Parade of Charioteers)\n" + MUSIC) == "Bb Trumpet 2"
+    assert worker.instrument_name("- Tuba'-\n(Parade of Charioteers)\n" + MUSIC) == "Tuba", "without the scan's dashes"
+    assert worker.same_part(worker.instrument_name("- BbTrumpet3 -\n(Parade of Charioteers)\n" + MUSIC), "Bb Trumpet 3")
+    assert worker.instrument_name("Cymbal A2\n" + MUSIC) == "Cymbal A2", "a capital and its number stay together"
+
+
+def test_the_noise_of_a_scan_s_ocr_names_no_instrument(full_catalog):
+    # «Parade of the Charioteers» (2026-12-29): «2 - l'aÉdc .'f Cl|ri.{F^», the second page of the alto saxophone 2, was
+    # a part of its own named «.'f Cl|ri.{F^».
+    assert worker.instrument_name("3   > r )   A , >\npoco tratt...\nwKYlfr)|,\n2 - l'aÉdc   .'f Cl|ri.{F^\n" + MUSIC) is None
+
+
+def test_a_scan_s_ocr_of_the_numbers_beside_a_staff_names_the_same_parts(full_catalog):
+    # «Parade of the Charioteers» (2026-12-29): the OCR of a scan reads «Tpts. l-2» and «A. Sax t-2», and a part «Flute I»;
+    # the trumpet 1 took the staff of the trumpet 3.
+    assert worker.same_part("Bb Trumpet 1", "Tpts. l-2") and worker.same_part("Horn 2", "Hns. l-2")
+    assert worker.same_part("Flute I", "Fls. l-2") and worker.same_part("Alto Saxophone 1", "A. Sax t-2")
+    assert not worker.same_part("Bb Trumpet 1", "Tpt.3") and not worker.same_part("Flute 3", "Fls. l-2")
 
 
 def test_the_staves_of_a_score_take_the_names_beside_them_with_their_place(full_catalog):
@@ -1756,6 +1806,61 @@ def test_each_tempo_of_a_part_goes_to_the_measure_of_its_line_it_is_over():
     tempos = [(index, sound.get("tempo")) for index, measure in enumerate(ET.fromstring(xml).find("part").findall("measure"))
               for sound in measure.iter("sound")]
     assert tempos == [(1, "100"), (3, "99")]
+
+
+def _staves_page(plays: list[set[int]], count: int) -> bytes:
+    """A page of one staff per part, in 4/4: each part sounds a whole note in the measures given and rests in the others."""
+    part_list, body = "", ""
+    for number, sounding in enumerate(plays, 1):
+        part_list += f'<score-part id="P{number}"><part-name>Part {number}</part-name></score-part>'
+        measures = []
+        for index in range(count):
+            attributes = ('<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats>'
+                          '<beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'
+                          if index == 0 else "")
+            sound = f'<pitch><step>{"CDEFGAB"[number % 7]}</step><octave>5</octave></pitch>' if index in sounding else '<rest/>'
+            measures.append(f'<measure number="{index + 1}">{attributes}<note>{sound}<duration>8</duration>'
+                            f'<type>whole</type></note></measure>')
+        body += f'<part id="P{number}">{"".join(measures)}</part>'
+    return (f'<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list>{part_list}</part-list>'
+            f'{body}</score-partwise>').encode()
+
+
+def _sounding(xml: bytes) -> list[list[str | None]]:
+    from xml.etree import ElementTree as ET
+    return [[measure.findtext("note/pitch/step") for measure in part.findall("measure")]
+            for part in ET.fromstring(xml).findall("part")]
+
+
+def test_a_staff_copisteria_saw_twice_is_one_staff_again():
+    # «Parade of the Charioteers» (2026-12-29), a tilted scan: copisteria found the trumpets' staff twice, a point apart,
+    # and each copy read part of its measures; the work came out with staves «Parte 11», «Parte 13»… among the brass.
+    xml = _staves_page([{0, 1, 2, 3}, {0, 1}, {2, 3}, {0, 1, 2, 3}], 4)
+    joined, kept = worker.without_doubled_staves(xml, [100.0, 140.0, 141.0, 180.0])
+    assert kept == [0, 1, 3]
+    assert _sounding(joined) == [["D"] * 4, ["E", "E", "F", "F"], ["G"] * 4]
+    assert worker.staves(joined) == 3
+
+
+def test_staves_far_apart_are_left_as_they_are():
+    xml = _staves_page([{0, 1}, {2, 3}], 4)
+    assert worker.without_doubled_staves(xml, [100.0, 140.0]) == (xml, [0, 1])
+    assert worker.without_doubled_staves(xml, [100.0]) == (xml, [0, 1]), "staves and places that do not agree"
+
+
+def test_a_line_of_a_part_copisteria_saw_twice_does_not_make_two_staves():
+    # «Parade of the Charioteers» (2026-12-29): on a scanned part the first line was found twice, and copisteria wrote the
+    # page as two staves, the second with that line's first measures; the whole bassoon part was left out as a score.
+    xml = _staves_page([{2, 3, 4, 5}, {0, 1}], 6)
+    joined, kept = worker.without_doubled_staves(xml, [87.3, 88.9, 175.8, 263.3])
+    assert kept == [0, 2, 3]
+    assert worker.staves(joined) == 1
+    assert _sounding(joined) == [["E", "E", "D", "D", "D", "D"]]
+
+
+def test_a_part_page_of_two_staves_without_a_line_seen_twice_is_left_as_it_is():
+    xml = _staves_page([{2, 3, 4, 5}, {0, 1}], 6)
+    assert worker.without_doubled_staves(xml, [87.3, 175.8, 263.3]) == (xml, [0, 1])
 
 
 def test_the_percussion_parts_are_named_by_their_part_not_by_what_they_play():

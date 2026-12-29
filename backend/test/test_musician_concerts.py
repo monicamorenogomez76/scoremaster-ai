@@ -119,3 +119,41 @@ def test_the_work_of_a_musician_keeps_their_parts_and_passages_in_score_order():
     assert found["parts"] == ["Clarinet 2"]
     assert [item["measure_range"] for item in found["passages"]] == ["5-8", "20-28"], "in the order they are played"
     assert musician_work({}, "clarinet.bb", 2) == {"parts": [], "passages": []}, "a work not analysed yet"
+
+
+# --- a percussionist plays what the percussion distribution of the work gives them (2026-12-29) ---------------------------
+def _percussion_result():
+    return {"instruments": [_entry("Timpani", "timpani", section="percussion"),
+                            _entry("Percussion 1", "percussion", [1], section="percussion"),
+                            _entry("Percussion 2", "percussion", [2], section="percussion")],
+            "difficulty": {"critical_passages": [{"instrument": "Percussion 2", "measure_range": "9-12"}]},
+            "percussion": {"free": [5], "groups": [
+                {"players": [1], "parts": ["Timpani"], "shared": False, "changes": []},
+                {"players": [2, 3], "parts": ["Percussion 1"], "shared": True, "changes": []},
+                {"players": [4], "parts": ["Percussion 2"], "shared": False, "changes": [
+                    {"from_part": "Timpani", "to_part": "Percussion 2", "measure": 9, "seconds": 1.0}]}]}}
+
+
+def test_a_percussionist_plays_the_papers_the_distribution_gives_them():
+    found = musician_work(_percussion_result(), "percussion", 4)
+    assert (found["parts"], [item["measure_range"] for item in found["passages"]]) == (["Percussion 2"], ["9-12"])
+    assert found["percussion"] == {"shares_with": [], "changes": [
+        {"from_part": "Timpani", "to_part": "Percussion 2", "measure": 9, "seconds": 1.0}], "free": False}
+
+
+def test_two_percussionists_on_one_paper_know_who_they_share_it_with():
+    found = musician_work(_percussion_result(), "percussion", 3)
+    assert (found["parts"], found["percussion"]["shares_with"]) == (["Percussion 1"], [2])
+
+
+def test_a_spare_percussionist_has_no_paper_in_the_work():
+    found = musician_work(_percussion_result(), "percussion", 5)
+    assert (found["parts"], found["percussion"]["free"]) == ([], True)
+
+
+def test_without_a_distribution_or_a_number_a_percussionist_sees_every_paper():
+    """An analysis made before the distribution, or a percussionist without number: as before."""
+    everything = ["Timpani", "Percussion 1", "Percussion 2"]
+    assert musician_work(_percussion_result(), "percussion", None)["parts"] == everything
+    old = {key: value for key, value in _percussion_result().items() if key != "percussion"}
+    assert musician_work(old, "percussion", 1)["parts"] == ["Timpani", "Percussion 1"]
