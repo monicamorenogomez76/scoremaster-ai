@@ -832,7 +832,7 @@ def _in_order(letters: str, word: str) -> bool:
 def same_part(left: str, right: str) -> bool:
     """Two names of one part: the same part number and one name shortening the other («Flute 1» and «Fl. 1»), or the
     same instrument and players for the catalog."""
-    left, right = _ocr_numbers(_without_title(left)), _ocr_numbers(_without_title(right))
+    left, right = (_named_once(_ocr_numbers(_without_title(name))) for name in (left, right))
     if catalog.same(left, right):
         return True
     if re.findall(r"\d+", left) != re.findall(r"\d+", right):
@@ -841,6 +841,22 @@ def same_part(left: str, right: str) -> bool:
     if not first or not second:
         return False
     return _first_word_shortens(first, second) or _first_word_shortens(second, first)
+
+
+def _named_once(name: str) -> str:
+    """A staff of two players named twice, as one name with both numbers: «Bsn.1 Bsn. 2», «Bassoon 1 Bassoon 2» and
+    «1 Euph. 2» are «Bsn. 1.2», «Bassoon 1.2» and «Euph. 1.2» (2026-12-29, «Three Movements for an Imaginary City»)."""
+    tokens = re.findall(r"\d+|[^\W\d_]+\.?", name)
+    words = [token for token in tokens if not token.isdigit()]
+    numbers = [token for token in tokens if token.isdigit()]
+    key = [word.rstrip(".").casefold() for word in words]
+    if len(numbers) == 2 and words:
+        if len(key) % 2 == 0 and key[:len(key) // 2] == key[len(key) // 2:] and tokens == (
+                words[:len(key) // 2] + numbers[:1] + words[len(key) // 2:] + numbers[1:]):
+            return " ".join(words[:len(key) // 2]) + f" {numbers[0]}.{numbers[1]}"
+        if tokens == numbers[:1] + words + numbers[1:]:
+            return " ".join(words) + f" {numbers[0]}.{numbers[1]}"
+    return name
 
 
 def _first_word_shortens(short: list[str], full: list[str]) -> bool:

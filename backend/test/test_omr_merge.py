@@ -625,11 +625,12 @@ def test_the_upbeat_stays_short_in_the_finished_work():
 # solo was a vibraphone and the marimba was nowhere. The part is named after its first page and changes instrument where
 # the name beside it does.
 def test_a_staff_whose_name_changes_to_another_mallet_instrument_changes_instrument(tmp_path):
-    pages = [page(2, 2, "C"), page(2, 2, "D"), page(2, 2, "E")]
-    labels = [["Fl.", "Mar."], ["Fl.", "Vib."], ["Fl.", "Mar."]]
-    mallets = {"Mar.", "Vib."}
+    pages = [page(2, 2, "C"), page(2, 1, "D"), page(2, 1, "D"), page(2, 1, "E"), page(2, 1, "E")]
+    labels = [["Fl.", "Mar."], ["Fl.", "Vib."], ["Fl.", "Vib."], ["Fl.", "Marimba"], ["Fl.", "Mar."]]
+    mallets = {"Mar.", "Vib.", "Marimba"}
+    marimba = {"Mar.", "Marimba"}
     joined = join_pages(pages, "Obra", names=["Flute", "Vib."], labels=labels, same=lambda a, b: a == b,
-                        instrument_change=lambda a, b: a != b and {a, b} <= mallets)
+                        instrument_change=lambda a, b: a != b and {a, b} <= mallets and not {a, b} <= marimba)
     root, names, _ = parts_of(joined)
     assert names == ["Flute", "Mar."], "named after the instrument it starts with"
     soloist = root.find("part-list").findall("score-part")[1]
@@ -637,10 +638,29 @@ def test_a_staff_whose_name_changes_to_another_mallet_instrument_changes_instrum
     vibraphone = soloist.findall("score-instrument")[1].get("id")
     changes = [(measure.get("number"), change.get("id")) for measure in root.findall("part")[1].findall("measure")
                for change in measure.iter("instrument-change")]
-    assert changes == [("3", vibraphone), ("5", soloist.findall("score-instrument")[0].get("id"))]
+    assert changes == [("3", vibraphone), ("5", soloist.findall("score-instrument")[0].get("id"))], "«Marimba» is «Mar.» again"
     assert root.findall("part")[0].find(".//instrument-change") is None, "the flute changes nothing"
     path = tmp_path / "obra.musicxml"
     path.write_bytes(joined)
     parsed = {part.name: [measure.number for measure in part.measures if any(not note.is_rest for note in measure.notes)]
               for part in parse_musicxml(path).parts}
     assert parsed["Mar."] == [1, 2, 5, 6] and parsed["Mar. (Vib.)"] == [3, 4], "each instrument a part of its own"
+    # Another name on one page alone is a misread (the glockenspiel's staff said «Timp.» on the page of the cadenza).
+    misread = join_pages(pages, "Obra", labels=[["Fl.", "Mar."], ["Fl.", "Vib."], ["Fl.", "Mar."], ["Fl.", "Mar."], ["Fl.", "Mar."]],
+                         same=lambda a, b: a == b, instrument_change=lambda a, b: a != b and {a, b} <= mallets)
+    assert parts_of(misread)[0].find(".//instrument-change") is None
+    followed = join_pages(pages, "Obra", labels=[["Fl.", "Mar."], ["Fl.", "Vib."], ["Fl.", "Perc."], ["Fl.", "Mar."], ["Fl.", "Mar."]],
+                          same=lambda a, b: a == b, instrument_change=lambda a, b: a != b and {a, b} <= mallets)
+    assert parts_of(followed)[0].find(".//instrument-change") is None, "the next page names no vibraphone either"
+
+
+def test_a_page_with_fewer_staves_places_the_soloist_by_the_instrument_it_plays():
+    """The fullest page of «Three Movements» is one of movement II, «Vib.» beside the soloist's staff; the pages of the
+    other movements say «Mar.» there. Their staves are placed by those names, not by clef."""
+    full = staves_with_clefs((["G", "G"], list("hh")), (["G", "G"], list("hh")), (["G", "G"], list("hh")))
+    page = staves_with_clefs((["G", "G"], list("ee")), (["G", "G"], list("ee")))
+    labels = [["Fl.", "Sax.", "Vib."], ["Fl.", "Mar."]]
+    _, _, measures = parts_of(join_pages([full, page], "Obra", labels=labels, same=lambda a, b: a == b,
+                                         instrument_change=lambda a, b: a != b and {a, b} <= {"Mar.", "Vib."}))
+    notes = [[len(bar.findall("note")) if bar.find("note/rest") is None else 0 for bar in staff][2:] for staff in measures]
+    assert notes == [[4, 4], [0, 0], [4, 4]], "the marimba on the soloist's staff, not on the saxophone's"

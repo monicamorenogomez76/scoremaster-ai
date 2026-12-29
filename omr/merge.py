@@ -209,10 +209,12 @@ def join_pages(pages: list[bytes], title: str, names: list[str] | None = None, l
                    next((index for index, page in enumerate(staves) if len(page) == widest), None))
     reference = [_signature(staff) for staff in staves[fullest]] if fullest is not None else []
     reference_names = labels[fullest] if fullest is not None else None
+    # The soloist's staff says «Mar.» on one page and «Vib.» on another: one staff, its player takes the other instrument.
+    one_staff = (lambda name, other: same(name, other) or bool(instrument_change and instrument_change(name, other))) if same else None
     joined: list[list[stream.Measure]] = [[] for _ in reference]
     beside: list[list[tuple[int, str]]] = [[] for _ in reference]
     for number, page in enumerate(staves):
-        by_name = (_by_name(reference_names, labels[number], same) if same and reference_names and labels[number]
+        by_name = (_by_name(reference_names, labels[number], one_staff) if same and reference_names and labels[number]
                    and len(page) < len(reference) else None)
         mapping = by_name or _align(reference, [_signature(staff) for staff in page])
         model = max((_measures(staff) for staff in page), key=len, default=[])
@@ -249,13 +251,22 @@ def join_pages(pages: list[bytes], title: str, names: list[str] | None = None, l
 
 def _instruments_played(beside: list[tuple[int, str]], instrument_change) -> list[tuple[int, str]]:
     """(first measure, name) of each instrument a staff plays in turn, by the names beside it page by page; empty when it
-    plays one. A name is another instrument only when instrument_change says so: a misread name changes nothing."""
+    plays one. A name is another instrument only when instrument_change says so and the next page says it again: a name
+    on one page alone is a misread («Timp.» beside the glockenspiel on the page of a cadenza). An instrument taken up
+    again keeps the name it had («Marimba», then «Mar.»)."""
     played: list[tuple[int, str]] = []
-    for measure, name in beside:
+    for at, (measure, name) in enumerate(beside):
         if not played:
             played.append((measure, name))
-        elif instrument_change(played[-1][1], name):
-            played.append((measure, name))
+            continue
+        if not instrument_change(played[-1][1], name):
+            continue
+        following = beside[at + 1][1] if at + 1 < len(beside) else None
+        # The next page names the new instrument too: another instrument than the one before, and not another than this.
+        if following is None or instrument_change(name, following) or not instrument_change(played[-1][1], following):
+            continue
+        name = next((before for _, before in played if not instrument_change(before, name)), name)
+        played.append((measure, name))
     return played if len(played) > 1 else []
 
 

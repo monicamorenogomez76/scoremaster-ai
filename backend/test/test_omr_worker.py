@@ -1897,3 +1897,19 @@ def test_a_staff_changes_instrument_only_between_two_mallet_instruments():
         assert not worker.changes_instrument("Perc. 1", "Perc. 2"), "two percussion parts without a pitch"
     finally:
         worker.catalog = saved
+
+
+def test_a_staff_of_two_players_named_twice_is_the_staff_of_both():
+    """«Three Movements for an Imaginary City» (2026-12-29): where both bassoons play one staff, Dorico names it «Bsn.1 Bsn. 2»
+    or «Bassoon 1 Bassoon 2», and «1 Euph. 2» the euphoniums'. Those names matched no staff of the fullest page: its pages
+    were placed by clef, one staff off, and the soloist's marimba was joined to the tenor saxophones."""
+    from backend.domain.instrument_catalog import seed_instruments
+    saved = worker.catalog
+    worker.catalog = worker.Catalog({"instruments": list(seed_instruments()), "learned": []})
+    try:
+        assert worker.same_part("Bsn.1 Bsn. 2", "Bsn.1") and worker.same_part("Bassoon 1 Bassoon 2", "Bsn.1")
+        assert worker.same_part("1 Euph. 2", "Euph. 1") and worker.same_part("Trombone 1.2", "Tbn. 1 Tbn. 2")
+        assert not worker.same_part("Bsn.1 Bsn. 2", "Cl. in B♭ 1"), "another instrument"
+        assert not worker.same_part("Tbn. 1 Tbn. 2", "Tbn. 3"), "other players"
+    finally:
+        worker.catalog = saved
