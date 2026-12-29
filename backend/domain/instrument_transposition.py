@@ -27,6 +27,7 @@ _WRITTEN_TO_SOUNDING = {
     "horn.eb": (-9, -5, 0),
     "alto_horn": (-9, -5, 0),
     "trumpet.bb": (-2, -1, 0),
+    "trumpet.eb": (3, 2, 0),
     "cornet.bb": (-2, -1, 0),
     "cornet.eb": (3, 2, 0),
     "flugelhorn.bb": (-2, -1, 0),

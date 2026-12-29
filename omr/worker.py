@@ -817,11 +817,14 @@ def instrument_name(text: str) -> str | None:
 
 
 def _without_misread_key(name: str) -> str:
-    """The name without a key the OCR could not read («Trumpet in e O», 2026-12-29, «Parade of the Charioteers»): a
-    musician reads «Trumpet» better than a wrong key. A key starts with its note in capitals («in F 1», «in B b 2», «in
-    Bb & F»)."""
+    """The name without a key the OCR could not read («Trumpet in e #»): a musician reads «Trumpet» better than a wrong
+    key. A key starts with its note in capitals («in F 1», «in B b 2», «in Bb & F»); a note followed by an «O» is its
+    flat as a scan's OCR reads it («Trumpet in eO», 2026-12-29, «Parade of the Charioteers»: the trumpet in E♭)."""
     found = re.fullmatch(r"(.+?)\s+in\s+(.+)", name)
-    return found.group(1) if found and not re.match(r"[A-G](?![a-z]{2})", found.group(2).strip()) else name
+    if not found or re.match(r"[A-G](?![a-z]{2})", found.group(2).strip()):
+        return name
+    flat = re.fullmatch(r"([a-gA-G])\s?[O0o]", found.group(2).strip())
+    return f"{found.group(1)} in {flat.group(1).upper()}♭" if flat else found.group(1)
 
 
 def _words(name: str) -> list[str]:
