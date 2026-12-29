@@ -678,7 +678,7 @@ def ocr_part_name(read: str) -> str:
     # The clef printed after the name («Baritone 𝄢») read as «9:», «6.» or «$».
     while len(fixed) > 1 and re.fullmatch(r"[$§][.:]?|[69][:.]", fixed[-1]):
         fixed.pop()
-    return " ".join(fixed).strip(" .,:;")
+    return _without_misread_key(" ".join(fixed).strip(" .,:;"))
 
 
 def one_part_scan(pdf_path: str, number: int) -> bool:
@@ -749,7 +749,15 @@ def _a_name(piece: str) -> bool:
 def _spaced(text: str) -> str:
     """The words a scan's OCR ran together apart: «BbTrumpet3» is «Bb Trumpet 3», «SnareDrum» «Snare Drum» (2026-12-29,
     «Parade of the Charioteers»); a capital keeps its number («Cymbal A2»)."""
-    return re.sub(r"(?<=[a-zà-ÿ])(?=[A-Z\d])", " ", text)
+    text = re.sub(r"(?<=[a-zà-ÿ])(?=[A-Z\d])", " ", text)
+    # And an instrument run into the «in» of its key: «Trumpetin Eb», «Hornin F».
+    return re.sub(r"(?i)\b(trumpet|horn|clarinet|cornet|saxophone|flugelhorn|tuba|trombone)(in)(?=\s)", r"\1 \2", text)
+
+
+def _trimmed(piece: str, quotes: str = "") -> str:
+    """The piece without the dashes, and the quotes given, a scan's OCR leaves around a name («- Tuba'-», 2026-12-29).
+    A quote is only taken off the name found: «fL'» is noise, not «Fl»."""
+    return piece.strip().strip("- " + quotes).strip() or piece.strip()
 
 
 def part_header(text: str) -> tuple[str | None, bool]:
@@ -758,7 +766,7 @@ def part_header(text: str) -> tuple[str | None, bool]:
     instruments in brackets (2026-11-01, «Arabian Dances»). Otherwise, as in «Paco el barba», the shortest piece of the
     header that names an instrument."""
     text = _spaced(text or "")
-    lines = [re.split(r"\s{3,}", line.strip())[0] for line in text.splitlines() if line.strip()]
+    lines = [_trimmed(re.split(r"\s{3,}", line.strip())[0]) for line in text.splitlines() if _trimmed(line)]
     if lines:
         titled = _TITLE_BEFORE.match(lines[0])
         if titled and _a_name(titled.group(2).strip()):
@@ -773,7 +781,7 @@ def part_header(text: str) -> tuple[str | None, bool]:
         if _a_name(lines[0]):
             return lines[0], False
     # «MALLET PERCUSSION» is in no catalog: the reader's list of instrument words names it too (2026-11-17).
-    named = [name for name in (_without_key_reading(_without_title(piece)) for piece in _outside_brackets(_pieces(_header(text))))
+    named = [name for name in (_trimmed(_without_key_reading(_without_title(piece))) for piece in _outside_brackets(_pieces(_header(text))))
              if len(name) <= 40 and (catalog.names(name) or _a_name(name)) and not name.startswith("(")]
     return (min(named, key=len) if named else None), False
 
@@ -805,7 +813,18 @@ def instrument_name(text: str) -> str | None:
     """The name of the part on the page, or None; without the dashes and quotes a scan's OCR leaves around it («- Tuba'-»,
     2026-12-29, «Parade of the Charioteers»)."""
     name = part_header(text)[0]
-    return (name.strip(" -'‘’") or name) if name else None
+    return _without_misread_key(_trimmed(name, "'‘’")) if name else None
+
+
+def _without_misread_key(name: str) -> str:
+    """The name without a key the OCR could not read («Trumpet in e #»): a musician reads «Trumpet» better than a wrong
+    key. A key starts with its note in capitals («in F 1», «in B b 2», «in Bb & F»); a note followed by an «O» is its
+    flat as a scan's OCR reads it («Trumpet in eO», 2026-12-29, «Parade of the Charioteers»: the trumpet in E♭)."""
+    found = re.fullmatch(r"(.+?)\s+in\s+(.+)", name)
+    if not found or re.match(r"[A-G](?![a-z]{2})", found.group(2).strip()):
+        return name
+    flat = re.fullmatch(r"([a-gA-G])\s?[O0o]", found.group(2).strip())
+    return f"{found.group(1)} in {flat.group(1).upper()}♭" if flat else found.group(1)
 
 
 def _words(name: str) -> list[str]:
@@ -1032,7 +1051,7 @@ def _page_names(pages: list[tuple]) -> list[tuple[str | None, bool]]:
     """The name and continuation of each page; a page naming another instrument between two pages of one part is theirs
     (2026-11-17: a page of the tuba read «B. Sax»). Another number of the same instrument («Flute 2») is a part of its own."""
     found = [part_header(page[1]) for page in pages]
-    found = [(_flats(name) if name else name, continues) for name, continues in found]
+    found = [(_without_misread_key(_flats(name)) if name else name, continues) for name, continues in found]
     for at in range(1, len(found) - 1):
         before, here, after = found[at - 1][0], found[at][0], found[at + 1][0]
         if before and here and after and _one_part(before, after) and not _one_part(before, here) \

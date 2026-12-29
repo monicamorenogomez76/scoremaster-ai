@@ -91,6 +91,7 @@ PROFILE_BY_CANONICAL_ID = {
     "trumpet.bb": "trumpet",
     "cornet.bb": "trumpet",
     "cornet.eb": "trumpet",
+    "trumpet.eb": "trumpet",
     "flugelhorn.bb": "trumpet",
     "horn.f": "horn",
     "horn.eb": "horn",

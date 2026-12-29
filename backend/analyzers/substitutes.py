@@ -43,6 +43,7 @@ USUAL = {
     "alto_horn": ("horn.f", "horn.eb", "flugelhorn.bb", "saxophone.alto"),
     "trumpet.bb": ("cornet.bb", "flugelhorn.bb", "trumpet.c", "saxophone.soprano", "clarinet.bb"),
     "trumpet.c": ("trumpet.bb", "cornet.bb", "flugelhorn.bb"),
+    "trumpet.eb": ("cornet.eb", "trumpet.bb", "clarinet.eb"),
     "cornet.bb": ("trumpet.bb", "flugelhorn.bb"),
     "cornet.eb": ("cornet.bb", "trumpet.bb", "clarinet.eb"),
     "flugelhorn.bb": ("cornet.bb", "trumpet.bb", "horn.f", "saxophone.alto"),
