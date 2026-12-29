@@ -157,3 +157,76 @@ def test_without_a_distribution_or_a_number_a_percussionist_sees_every_paper():
     assert musician_work(_percussion_result(), "percussion", None)["parts"] == everything
     old = {key: value for key, value in _percussion_result().items() if key != "percussion"}
     assert musician_work(old, "percussion", 1)["parts"] == ["Timpani", "Percussion 1"]
+
+
+# Scalability (2026-12-29): with 40 musicians opening «Mi parte» at once on Render's tenth of a CPU, each request took
+# 6 s, most of it spent going to the database. The page reads it the same number of times whatever the programme, and
+# a score the browser already has is not sent again.
+class _Statements:
+    def __init__(self, engine):
+        from sqlalchemy import event
+        self.count, self.engine, self.event = 0, engine, event
+        event.listen(engine, "before_cursor_execute", self._seen)
+
+    def _seen(self, *args):
+        self.count += 1
+
+    def close(self):
+        self.event.remove(self.engine, "before_cursor_execute", self._seen)
+
+
+def _statements_of(engine, call):
+    counter = _Statements(engine)
+    try:
+        call()
+    finally:
+        counter.close()
+    return counter.count
+
+
+def test_a_musician_s_page_reads_the_database_the_same_times_whatever_the_programme(clients, postgres_engine):
+    ana, berta = clients
+    created, work, planned = _programme(ana)
+    berta.get("/me/concerts")   # connections opened
+    one = _statements_of(postgres_engine, lambda: berta.get("/me/concerts"))
+    others = [analyze(ana, name).json()["work_id"] for name in ("high_density.musicxml", "high_register.musicxml")]
+    ana.put(f"/concerts/{planned['id']}", json=concert([work["work_id"], *others], date=SOON, schedule=None,
+                                                      band_id=created["id"]))
+    assert len(berta.get("/me/concerts").json()["concerts"][0]["works"]) == 3
+    three = _statements_of(postgres_engine, lambda: berta.get("/me/concerts"))
+    assert three == one, "one query per work would grow with the programme"
+
+
+def test_a_signed_in_request_finds_its_session_and_account_in_one_query(clients, postgres_engine):
+    _, berta = clients
+    berta.get("/me/bands")
+    from backend.application.auth import AuthService, token_hash
+    from backend.infrastructure.account_repository import PostgresAccountRepository
+    token = berta.cookies.get("scoremaster_session")
+    service = AuthService(PostgresAccountRepository(postgres_engine))
+    found = []
+    assert _statements_of(postgres_engine, lambda: found.append(service.current(token))) == 1
+    assert found[0][0].email == "berta@banda.org"
+
+
+def test_the_musician_s_score_is_not_sent_again_if_the_browser_has_it(clients):
+    ana, berta = clients
+    _, work, planned = _programme(ana)
+    url = f"/me/concerts/{planned['id']}/works/{work['work_id']}/file"
+    first = berta.get(url)
+    assert first.status_code == 200 and first.headers["etag"] and first.headers["cache-control"] == "private, no-cache"
+    again = berta.get(url, headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304 and again.content == b""
+
+
+def test_the_lighter_page_keeps_the_percussion_distribution_of_the_work(clients, postgres_engine):
+    """Of the analysis only some fields travel to the musician's page: the percussion distribution is one of them."""
+    from sqlalchemy import update
+    from backend.infrastructure.analysis_repository import StoredAnalysis
+    ana, berta = clients
+    _, work, _ = _programme(ana, instrument="percussion", part_number=4)
+    with postgres_engine.begin() as connection:
+        connection.execute(update(StoredAnalysis).where(StoredAnalysis.work_id == work["work_id"])
+                           .values(result=_percussion_result()))
+    [piece] = berta.get("/me/concerts").json()["concerts"][0]["works"]
+    assert piece["parts"] == ["Percussion 2"] and piece["percussion"]["changes"][0]["measure"] == 9

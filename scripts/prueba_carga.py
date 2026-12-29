@@ -8,6 +8,10 @@ Nunca contra la app desplegada ni contra su base: se lanza contra un servidor lo
   python scripts/prueba_carga.py preparar --url http://127.0.0.1:8010 --directores 4 --cuentas /tmp/cuentas.json
   # 2. Medir contra el servidor limitado, sobre la misma base
   python scripts/prueba_carga.py medir --url http://127.0.0.1:8011 --cuentas /tmp/cuentas.json
+
+  # Los músicos de una banda abriendo a la vez «Mi parte» y su partitura (el día que el director comparte el concierto)
+  python scripts/prueba_carga.py preparar-musicos --url http://127.0.0.1:8010 --musicos 40 --cuentas /tmp/musicos.json
+  python scripts/prueba_carga.py medir-musicos --url http://127.0.0.1:8011 --cuentas /tmp/musicos.json
 """
 import argparse
 import json
@@ -135,20 +139,114 @@ def measure(url: str, path: Path, browse_seconds: float) -> dict:
     return result
 
 
+INSTRUMENTS = ["flute", "oboe", "clarinet.bb", "clarinet.bb", "saxophone.alto", "trumpet.bb", "horn.f", "trombone.tenor",
+               "euphonium", "tuba"]
+
+
+def _register(url: str, email: str) -> httpx.Client:
+    client = _client(url)
+    answer = client.post("/auth/register", json={"email": email, "password": "una contraseña larga", "display_name": email[:20]})
+    answer.raise_for_status()
+    client.headers["X-CSRF-Token"] = answer.json()["csrf_token"]
+    return client
+
+
+def _saved(client: httpx.Client, email: str) -> dict:
+    [(cookie_name, cookie)] = [(name, value) for name, value in client.cookies.items()]
+    return {"email": email, "cookie_name": cookie_name, "cookie": cookie, "csrf": client.headers["X-CSRF-Token"]}
+
+
+def prepare_musicians(url: str, musicians: int, path: Path) -> None:
+    from datetime import date, timedelta
+    tag = uuid4().hex[:6]
+    director = _register(url, "director-{}@banda.test".format(tag))
+    band = director.post("/bands", json={"name": "Banda de carga", "profile": {key: 4 for key in set(INSTRUMENTS)}})
+    band.raise_for_status()
+    work_ids = []
+    for name in WORKS:
+        analysed = director.post("/analyze", files={"file": (name, (ROOT / "demo" / name).read_bytes(), "application/xml")})
+        analysed.raise_for_status()
+        work_ids.append(analysed.json()["work_id"])
+    director.post("/concerts", json={"title": "Concierto de carga", "date": (date.today() + timedelta(days=30)).isoformat(),
+                                     "work_ids": work_ids, "band_id": band.json()["id"]}).raise_for_status()
+    accounts = []
+    for number in range(musicians):
+        email = "musico-{}-{}@banda.test".format(number, tag)
+        director.post("/bands/{}/musicians".format(band.json()["id"]),
+                      json={"email": email, "instrument": INSTRUMENTS[number % len(INSTRUMENTS)],
+                            "part_number": 1 + number % 2}).raise_for_status()
+        accounts.append(_saved(_register(url, email), email))
+    path.write_text(json.dumps(accounts))
+    print("Músicos preparados:", len(accounts))
+
+
+def measure_musicians(url: str, path: Path, rounds: int) -> dict:
+    """Each musician opens «Mi parte», then the score of each work, as the app does; then once more with the browser's
+    copy (If-None-Match), as on a second visit."""
+    accounts = json.loads(path.read_text())
+    latencies, received, failures = [], [0], []
+    lock = threading.Lock()
+
+    def musician(account):
+        client = _client(url, account)
+        tags = {}
+        for _ in range(rounds):
+            for request in ["/me/concerts", "files"]:
+                paths = [request]
+                if request == "files":
+                    concerts = client.get("/me/concerts").json()["concerts"]
+                    paths = ["/me/concerts/{}/works/{}/file".format(item["concert_id"], work["work_id"])
+                             for item in concerts for work in item["works"]]
+                for target in paths:
+                    headers = {"If-None-Match": tags[target]} if target in tags else {}
+                    started = time.monotonic()
+                    response = client.get(target, headers=headers)
+                    elapsed = time.monotonic() - started
+                    with lock:
+                        if response.status_code in (200, 304):
+                            latencies.append(elapsed)
+                            received[0] += len(response.content)
+                        else:
+                            failures.append("{} {}".format(target.split("/")[-1], response.status_code))
+                    if response.headers.get("etag"):
+                        tags[target] = response.headers["etag"]
+
+    threads = [threading.Thread(target=musician, args=(account,)) for account in accounts]
+    started = time.monotonic()
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    total = time.monotonic() - started
+    ordered = sorted(latencies)
+    result = {"musicos_a_la_vez": len(accounts), "peticiones": len(latencies), "total_s": round(total, 1),
+              "peticiones_por_s": round(len(latencies) / total, 1), "mediana_s": round(statistics.median(ordered), 2),
+              "p95_s": round(ordered[int(0.95 * (len(ordered) - 1))], 2), "max_s": round(ordered[-1], 2),
+              "mb_recibidos": round(received[0] / 1e6, 1), "fallos": failures[:10]}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paso", choices=("preparar", "medir"))
+    parser.add_argument("paso", choices=("preparar", "medir", "preparar-musicos", "medir-musicos"))
     parser.add_argument("--url", required=True)
     parser.add_argument("--cuentas", type=Path, required=True)
     parser.add_argument("--directores", type=int, default=4)
+    parser.add_argument("--musicos", type=int, default=40)
+    parser.add_argument("--rondas", type=int, default=2, help="veces que cada músico abre su parte y sus obras")
     parser.add_argument("--espera", type=float, default=2.0, help="segundos navegando tras la última propuesta")
     args = parser.parse_args()
     if "onrender.com" in args.url:
         parser.error("La prueba de carga no se lanza contra la app desplegada.")
     if args.paso == "preparar":
         prepare(args.url, args.directores, args.cuentas)
-    else:
+    elif args.paso == "medir":
         measure(args.url, args.cuentas, args.espera)
+    elif args.paso == "preparar-musicos":
+        prepare_musicians(args.url, args.musicos, args.cuentas)
+    else:
+        measure_musicians(args.url, args.cuentas, args.rondas)
 
 
 if __name__ == "__main__":

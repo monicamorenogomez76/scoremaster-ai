@@ -1,6 +1,7 @@
 """Bands of the signed-in director: several fixed templates, one active. Every query is scoped to the
 owner: another user's band answers 404."""
 from datetime import date
+from hashlib import sha256
 import logging
 import os
 from typing import Literal, Optional
@@ -236,7 +237,7 @@ def _musician_work(item, work_id, title, result) -> dict:
 
 
 @router.get("/me/concerts/{concert_id}/works/{work_id}/file")
-def my_work_file(concert_id: str, work_id: str, user: User = Depends(authenticated_user),
+def my_work_file(concert_id: str, work_id: str, request: Request, user: User = Depends(authenticated_user),
                  bands: BandRepository = Depends(get_band_repository),
                  library: LibraryRepository = Depends(get_library_repository)):
     """The whole work, to open the musician's passages and part: only of a coming concert of their bands."""
@@ -250,9 +251,14 @@ def my_work_file(concert_id: str, work_id: str, user: User = Depends(authenticat
     if found is None:
         raise HTTPException(status_code=404, detail=WORK_NOT_FOUND)
     content, file_name = found
+    # The browser keeps the score and asks whether it changed (2026-12-29), as the director's: a band has dozens of musicians.
+    tag = '"{}"'.format(sha256(content).hexdigest())
+    cache = {"ETag": tag, "Cache-Control": "private, no-cache"}
+    if tag in [item.strip() for item in (request.headers.get("if-none-match") or "").split(",")]:
+        return Response(status_code=304, headers=cache)
     safe_name = "".join(character for character in file_name if character.isalnum() or character in "._- ") or "obra.musicxml"
     return Response(content=content, media_type="application/octet-stream",
-                    headers={"Content-Disposition": 'attachment; filename="{}"'.format(safe_name)})
+                    headers={"Content-Disposition": 'attachment; filename="{}"'.format(safe_name), **cache})
 
 
 class MarkIn(BaseModel):
