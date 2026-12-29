@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityStatus } from './ActivityStatus.jsx';
-import { proposalActivity } from './progress.js';
+import { planActivity } from './progress.js';
 import { AgendaCalendar } from './AgendaCalendar.jsx';
 import { ConcertEditor } from './ConcertEditor.jsx';
 import { concertProgress, daysUntil, listConcerts, monthGrid, phaseLabel, planItemsToSave, proposeConcertPlan,
@@ -66,11 +66,12 @@ function ConcertPlanning({ concert, series, onChanged, onClose, onOpenBlock }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ahead, setAhead] = useState(0);
   const [reviewing, setReviewing] = useState(null);
   const progress = concertProgress(concert);
   const propose = async () => {
-    setBusy(true); setError('');
-    try { setPreview(await proposeConcertPlan(concert.id, todayIso())); }
+    setBusy(true); setAhead(0); setError('');
+    try { setPreview(await proposeConcertPlan(concert.id, todayIso(), job => setAhead(job.ahead))); }
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   const save = async () => {
@@ -98,7 +99,7 @@ function ConcertPlanning({ concert, series, onChanged, onClose, onOpenBlock }) {
       <button type="button" className="primary-action" disabled={busy} onClick={propose}>
         {busy && !preview ? t('Calculando…') : series.length ? t('Replanificar los ensayos siguientes') : t('Proponer planificación')}</button>
     </div>
-    <ActivityStatus id="concert-plan-activity" label={busy && !preview ? proposalActivity('concert', (concert.works || []).length) : ''} />
+    <ActivityStatus id="concert-plan-activity" label={busy && !preview ? planActivity('concert', (concert.works || []).length, ahead) : ''} />
     {error && <p className="result-supporting" role="alert">{error}</p>}
     {preview && <div className="plan-preview">
       <p className="proposal-note" role="status">{series.length ? t('Propuesta calculada con el análisis de cada obra y tus revisiones: revísala antes de guardar.')

@@ -31,6 +31,7 @@ from backend.app.concert_routes import router as concert_router
 from backend.app.evaluation_routes import router as evaluation_router
 from backend.app.instrument_routes import (confirmable_ids, learn_confirmations, load_instrument_catalog,
                                            router as instrument_router)
+from backend.app.plan_job_routes import router as plan_job_router
 from backend.app.rehearsal_routes import router as rehearsal_router
 from backend.app.pdf_routes import OneReadingAtATime, router as pdf_router
 from backend.app.stored_scores import kept_work, prepare_in_own_process, prepare_missing_works, timeline_in_own_process
@@ -142,6 +143,7 @@ app.include_router(correction_router)
 app.include_router(question_router)
 app.include_router(rehearsal_router)
 app.include_router(concert_router)
+app.include_router(plan_job_router)
 app.include_router(band_router)
 app.include_router(evaluation_router)
 app.include_router(pdf_router)

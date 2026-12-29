@@ -25,3 +25,10 @@ export function proposalActivity(kind, count) {
   return kind === 'concert' ? t('Calculando la planificación del concierto con el análisis de {works}', { works: works(count) })
     : t('Calculando la agenda con el análisis de {works}', { works: works(count) });
 }
+
+// A proposal waiting its turn on the server (2026-12-29): one plan is calculated at a time, for every band.
+export const queueActivity = ahead => t(ahead === 1 ? 'En cola: hay {count} propuesta antes que esta' : 'En cola: hay {count} propuestas antes que esta',
+  { count: ahead });
+
+// What a proposal is doing: waiting its turn, or being calculated.
+export const planActivity = (kind, count, ahead) => (ahead > 0 ? queueActivity(ahead) : proposalActivity(kind, count));

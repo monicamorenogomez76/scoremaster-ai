@@ -185,6 +185,8 @@ export const en = {
   '{count} obras': '{count} works',
   'Calculando la planificación del concierto con el análisis de {works}': 'Calculating the concert plan with the analysis of {works}',
   'Calculando la agenda con el análisis de {works}': 'Calculating the agenda with the analysis of {works}',
+  'En cola: hay {count} propuesta antes que esta': 'In the queue: {count} proposal goes before this one',
+  'En cola: hay {count} propuestas antes que esta': 'In the queue: {count} proposals go before this one',
 
   // Concerts
   'Lectura y pasajes': 'Reading and passages',

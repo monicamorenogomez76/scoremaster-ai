@@ -20,7 +20,9 @@ from backend.app.dependencies import (authenticated_user, get_concert_repository
 from backend.application.concerts import ConcertRepository
 from backend.application.rehearsal_explanation import explain_rehearsal
 from backend.infrastructure.ai.demo_provider import DemoExplanationProvider
+from backend.app.plan_job_routes import queued
 from backend.app.stored_scores import stored_score
+from backend.application.plan_jobs import PlanFailed
 
 router = APIRouter()
 NOT_FOUND = "El ensayo no existe."
@@ -136,18 +138,25 @@ def create_rehearsal(body: RehearsalIn, user: User = Depends(authenticated_user)
         raise HTTPException(status_code=422, detail=UNKNOWN_CONCERT) from None
 
 
-# Declared before /rehearsals/{rehearsal_id}. Nothing is saved: the director reviews the proposal.
-@router.post("/rehearsals/proposal")
+# Declared before /rehearsals/{rehearsal_id}. Nothing is saved: the director reviews the proposal. It is calculated in turn,
+# outside the request (2026-12-29): the answer is 202 and the browser asks /plan-jobs/{id} for it.
+@router.post("/rehearsals/proposal", status_code=202)
 def propose(body: ProposalIn, user: User = Depends(authenticated_user),
             library: LibraryRepository = Depends(get_library_repository), score_store=Depends(get_score_store)):
-    works = []
-    for work_id in dict.fromkeys(body.work_ids):
-        found = stored_score(library, user.id, work_id, score_store)
-        if found is None:
-            raise HTTPException(status_code=422, detail=UNKNOWN_WORK)
-        title, score = found
-        works.append(WorkToRehearse(str(work_id), title, score, compute_difficulty_score(score)))
-    return propose_rehearsal(works, body.duration_minutes)
+    work_ids = list(dict.fromkeys(body.work_ids))
+    if any(library.get_work(user.id, work_id) is None for work_id in work_ids):
+        raise HTTPException(status_code=422, detail=UNKNOWN_WORK)
+
+    def compute() -> dict:
+        works = []
+        for work_id in work_ids:
+            found = stored_score(library, user.id, work_id, score_store)
+            if found is None:
+                raise PlanFailed(UNKNOWN_WORK)   # deleted while the proposal waited
+            title, score = found
+            works.append(WorkToRehearse(str(work_id), title, score, compute_difficulty_score(score)))
+        return propose_rehearsal(works, body.duration_minutes)
+    return queued(user, compute)
 
 
 @router.get("/rehearsals/{rehearsal_id}/explanation")

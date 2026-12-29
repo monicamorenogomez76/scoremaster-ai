@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  apiFetch, currentUser, onUnauthorized, requestPasswordReset, resendVerification, resetPassword, resetTokenFrom, signIn, signOut,
+  apiFetch, currentUser, onUnauthorized, planPolling, planResult, requestPasswordReset, resendVerification, resetPassword, resetTokenFrom, signIn, signOut,
   verifyEmail, verifyTokenFrom,
 } from '../../../frontend/src/api.js';
 
@@ -129,4 +129,27 @@ test('a request that never reaches the server says so', async () => {
   await assert.rejects(apiFetch('/works'), { message: 'No se pudo conectar con el servidor. Comprueba la conexión y vuelve a intentarlo.' });
   globalThis.fetch = async () => { throw new DOMException('Cancelado', 'AbortError'); };
   await assert.rejects(apiFetch('/works'), { name: 'AbortError' });
+});
+
+// 2026-12-29: proposals and concert plans are calculated in turn outside the request; the app asks until they are done.
+test('a plan waits its turn, says how many go before it and returns its result', async () => {
+  planPolling.pause = 0;
+  const answers = [[202, { id: 'j1', state: 'waiting', ahead: 2 }], [200, { id: 'j1', state: 'running', ahead: 0 }],
+    [200, { id: 'j1', state: 'done', ahead: 0, result: { blocks: [1] } }]];
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push([options.method || 'GET', url]);
+    const [status, body] = answers.shift();
+    return new Response(JSON.stringify(body), { status });
+  };
+  const seen = [];
+  assert.deepEqual(await planResult('/rehearsals/proposal', { method: 'POST' }, 'No se pudo', job => seen.push(job.ahead)), { blocks: [1] });
+  assert.deepEqual(seen, [2, 0]);
+  assert.deepEqual(calls, [['POST', '/rehearsals/proposal'], ['GET', '/plan-jobs/j1'], ['GET', '/plan-jobs/j1']]);
+});
+
+test('a plan that fails gives the reason from the server', async () => {
+  planPolling.pause = 0;
+  globalThis.fetch = async () => new Response(JSON.stringify({ id: 'j2', state: 'failed', ahead: 0, error: 'Alguna obra del ensayo no existe.' }), { status: 202 });
+  await assert.rejects(planResult('/rehearsals/proposal', { method: 'POST' }, 'No se pudo'), { message: 'Alguna obra del ensayo no existe.' });
 });

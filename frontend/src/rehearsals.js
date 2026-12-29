@@ -1,7 +1,7 @@
 // Saved rehearsals of the signed-in user: several works per rehearsal and an agenda of blocks,
 // each naming the work rehearsed in it (decided 2026-10-05).
 import { familyOfSection } from './dashboard.js';
-import { apiJson } from './api.js';
+import { apiJson, planResult } from './api.js';
 import { blockScoreLabel, calendarLabel, displayInstrumentName, findingLabel, rehearsalBlockDetail, rehearsalGroupName } from './labels.js';
 import { rehearsalSchedule } from './schedule.js';
 import { dateLocale, t } from './i18n.js';
@@ -58,9 +58,9 @@ export function blockWorkText(block) {
 }
 
 // The app proposes the agenda of the chosen works (warm-up, then the ensemble plan of each work);
-// nothing is saved until the director reviews it.
-export const proposeRehearsal = (workIds, minutes) => apiJson('/rehearsals/proposal',
-  send('POST', { work_ids: workIds, duration_minutes: minutes }), t('No se pudo proponer la agenda.'));
+// nothing is saved until the director reviews it. onWait hears the place in the queue while it waits its turn.
+export const proposeRehearsal = (workIds, minutes, onWait) => planResult('/rehearsals/proposal',
+  send('POST', { work_ids: workIds, duration_minutes: minutes }), t('No se pudo proponer la agenda.'), onWait);
 
 const warmupObjective = () => t('Afinación, sonido y articulación de toda la banda.');
 

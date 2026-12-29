@@ -18,6 +18,7 @@ from backend.application.rehearsals import NotReplannable, RehearsalRepository, 
 from backend.app.dependencies import (authenticated_user, get_concert_repository, get_library_repository, get_score_store,
                                       get_rehearsal_repository)
 from backend.app.rehearsal_routes import RehearsalIn, _public as rehearsal_public
+from backend.app.plan_job_routes import queued
 from backend.app.stored_scores import stored_score
 
 router = APIRouter()
@@ -145,13 +146,14 @@ def _owned_concert(concerts: ConcertRepository, user: User, concert_id: str) -> 
     return found
 
 
-@router.post("/concerts/{concert_id}/plan")
+@router.post("/concerts/{concert_id}/plan", status_code=202)
 def propose_concert_plan(concert_id: str, body: PlanIn, user: User = Depends(authenticated_user),
                          concerts: ConcertRepository = Depends(get_concert_repository),
                          rehearsals: RehearsalRepository = Depends(get_rehearsal_repository),
                          library: LibraryRepository = Depends(get_library_repository),
                          score_store=Depends(get_score_store)):
-    """The series up to the concert, or the rest of it after a review. Nothing is saved."""
+    """The series up to the concert, or the rest of it after a review. Nothing is saved. Calculated in turn, outside the
+    request (2026-12-29): the answer is 202 and the browser asks /plan-jobs/{id} for it."""
     concert = _owned_concert(concerts, user, concert_id)
     series = rehearsals.list_rehearsals(user.id, concert.id)
     if series:
@@ -164,18 +166,22 @@ def propose_concert_plan(concert_id: str, body: PlanIn, user: User = Depends(aut
             raise HTTPException(status_code=422, detail="Indica los días de ensayo del concierto para proponer la planificación.")
         dates = rehearsal_dates(max(pattern.start_date, body.today), concert.draft.date, pattern.weekdays)
         slots = [(None, Slot(day, pattern.time, pattern.duration_minutes, phase)) for day, phase in zip(dates, phases(len(dates)))]
-    programme = []
-    for work_id, _ in concert.works:
-        found = stored_score(library, user.id, work_id, score_store)
-        if found is not None:
-            title, score = found
-            programme.append(WorkToRehearse(str(work_id), title, score, compute_difficulty_score(score)))
     reviews = [ReviewedBlock(str(block.work_id), block.measures, block.review.status)
                for item in series if item.reviewed_at for block in item.draft.blocks if block.review and block.work_id]
-    plans = plan_concert(programme, [slot for _, slot in slots], reviews)
     planned_ids = {rehearsal_id for rehearsal_id, _ in slots if rehearsal_id}
-    return {"rehearsals": [{"id": str(rehearsal_id) if rehearsal_id else None, **plan} for (rehearsal_id, _), plan in zip(slots, plans)],
-            "kept": [str(item.id) for item in series if item.id not in planned_ids]}
+    kept = [str(item.id) for item in series if item.id not in planned_ids]
+
+    def compute() -> dict:
+        programme = []
+        for work_id, _ in concert.works:
+            found = stored_score(library, user.id, work_id, score_store)
+            if found is not None:
+                title, score = found
+                programme.append(WorkToRehearse(str(work_id), title, score, compute_difficulty_score(score)))
+        plans = plan_concert(programme, [slot for _, slot in slots], reviews)
+        return {"rehearsals": [{"id": str(rehearsal_id) if rehearsal_id else None, **plan}
+                               for (rehearsal_id, _), plan in zip(slots, plans)], "kept": kept}
+    return queued(user, compute)
 
 
 @router.put("/concerts/{concert_id}/rehearsals")

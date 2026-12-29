@@ -53,6 +53,18 @@ def analyze(client, name="high_register.musicxml", profile=None):
         return client.post("/analyze", files={"file": (name, musicxml, "application/xml")}, data=data)
 
 
+def planned(client, response):
+    """The result of a rehearsal proposal or a concert plan, calculated in turn outside the request (2026-12-29)."""
+    from backend.application import plan_jobs
+    assert response.status_code == 202, response.text
+    job = response.json()
+    assert job["state"] in ("waiting", "running", "done")
+    plan_jobs.JOBS.wait()
+    answer = client.get("/plan-jobs/" + job["id"])
+    assert answer.status_code == 200 and answer.json()["state"] == "done", answer.text
+    return answer.json()["result"]
+
+
 def test_an_analysis_is_saved_as_a_work_of_its_owner(clients):
     ana, berta = clients
     response = analyze(ana)
@@ -246,7 +258,7 @@ def test_proposals_use_the_kept_model_of_each_work_without_reading_it_again(clie
     stored_scores.clear_parsed_works()                   # the server restarted
     monkeypatch.setattr(stored_scores, "parse_musicxml", lambda *args: pytest.fail("the work was read again"))
     response = ana.post("/rehearsals/proposal", json={"work_ids": [work_id], "duration_minutes": 60})
-    assert response.status_code == 200 and response.json()["blocks"]
+    assert planned(ana, response)["blocks"]
 
 
 def test_works_uploaded_before_are_listed_until_they_are_prepared(clients, postgres_engine):
