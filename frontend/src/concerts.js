@@ -93,6 +93,9 @@ export function nextConcertText({ concert, remaining, days }, today) {
   ].join(' · ');
 }
 
+// Escenario (2026-12-29): the days left to the next concert, as a stage clock beside its title; nothing on the day.
+export const concertCountdown = ({ days }) => (days > 0 ? t(days === 1 ? '−{count} día' : '−{count} días', { count: days }) : '');
+
 // Next step of the next concert for the summary assistant (decided 2026-10-06): review the
 // rehearsal already held, replan after a review newer than the plan, plan a concert without series,
 // or show its next rehearsal. Without concerts the assistant proposes a single rehearsal.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  assistantStep, concertProgress, createConcert, daysUntil, nextConcert, nextConcertText, listConcerts, monthGrid, patternDates, phaseLabel, planItemsToSave,
+  assistantStep, concertCountdown, concertProgress, createConcert, daysUntil, nextConcert, nextConcertText, listConcerts, monthGrid, patternDates, phaseLabel, planItemsToSave,
   proposeConcertPlan, saveConcertPlan, weekdayOptions,
 } from '../../../frontend/src/concerts.js';
 
@@ -103,4 +103,11 @@ test('the assistant suggests the next step of the next concert', () => {
   const replanned = { ...next, updated_at: '2026-10-14T09:00:00Z' };
   assert.deepEqual(assistantStep([concert], [reviewed, replanned], today), { step: 'next', concert, rehearsal: replanned });
   assert.deepEqual(assistantStep([concert], [reviewed, { ...next, fixed: true }], today).step, 'next', 'a fixed rehearsal is not replanned');
+});
+
+// Escenario (2026-12-29): the summary opens with the next concert and the days left, as on a stage clock.
+test('the countdown of the next concert says the days left, and nothing on the day itself', () => {
+  assert.equal(concertCountdown({ days: 42 }), '−42 días');
+  assert.equal(concertCountdown({ days: 1 }), '−1 día');
+  assert.equal(concertCountdown({ days: 0 }), '');
 });

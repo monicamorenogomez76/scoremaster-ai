@@ -132,6 +132,25 @@ export function agendaCalendarLabel(block) {
 export const agendaSchedule = (blocks, start) => rehearsalSchedule(
   blocks.map(block => ({ ...block, minutes: Number(block.minutes) || 0 })), start || undefined);
 
+// Escenario (2026-12-29): the agenda as a timeline with one lane per family, the whole band on top. Each block keeps its
+// place in time (column and span in minutes on a shared axis) and its order, so a screen reader still hears it in sequence.
+const LANE_OF = { flutes: 'woodwinds', double_reeds: 'woodwinds', clarinets: 'woodwinds', saxophones: 'woodwinds',
+  high_brass: 'brass', low_voices: 'brass', percussion: 'percussion', strings_rhythm: 'strings' };
+const LANES = [['band', 'Toda la banda'], ['woodwinds', 'Viento madera'], ['brass', 'Viento metal'], ['percussion', 'Percusión'], ['strings', 'Cuerda']];
+export function agendaLanes(blocks, start) {
+  const schedule = agendaSchedule(blocks, start);
+  const familyOf = block => LANE_OF[blockGroup(block)] || 'band';
+  const used = new Set(schedule.map(familyOf));
+  const lanes = LANES.filter(([family]) => used.has(family)).map(([family, label]) => ({ family, label: t(label) }));
+  let elapsed = 0;
+  const slots = schedule.map(block => {
+    const slot = { ...block, lane: lanes.findIndex(lane => lane.family === familyOf(block)) + 1, column: elapsed + 1, span: Math.max(block.minutes, 1) };
+    elapsed += slot.span;
+    return slot;
+  });
+  return { lanes, slots, total: elapsed };
+}
+
 // The director's review after a rehearsal (decided 2026-10-06): one status and note per block.
 export const reviewStatusOptions = [['resolved', 'Resuelto'], ['improve', 'Mejorable'], ['pending', 'Pendiente'], ['not_done', 'No se hizo']];
 const statusLabel = status => t((reviewStatusOptions.find(([value]) => value === status) || [, status])[1]);

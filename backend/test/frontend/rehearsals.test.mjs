@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  agendaCalendarLabel, agendaSchedule, blockGroup, canReview, listReviewPriorities, reviewRehearsal, reviewStatusOptions,
+  agendaCalendarLabel, agendaLanes, agendaSchedule, blockGroup, canReview, listReviewPriorities, reviewRehearsal, reviewStatusOptions,
   passageRange, summaryPriorityRows, agendaTime, blockTypeOptions, blockWorkText, createRehearsal, deleteRehearsal, duplicateBlock, listRehearsals, moveBlock,
   nextRehearsal, proposalBlocks, proposeRehearsal, rehearsalDateText, rehearsalSheet, splitRehearsals, updateRehearsal,
 } from '../../../frontend/src/rehearsals.js';
@@ -113,6 +113,21 @@ test('the agenda calendar starts at the rehearsal time and counts typed minutes 
   const schedule = agendaSchedule([{ minutes: '15', group: 'warmup' }, { minutes: '45', group: 'tutti' }], '19:30');
   assert.deepEqual(schedule.map(block => [block.start, block.end, block.share]), [['19:30', '19:45', 0.25], ['19:45', '20:30', 0.75]]);
   assert.equal(agendaSchedule([{ minutes: 10 }], null)[0].start, '19:00');
+});
+
+// Escenario (2026-12-29): the next rehearsal as a timeline with one lane per family, the whole band on top; each
+// block keeps its minutes on a shared time axis, and the blocks keep their order for the screen reader.
+test('the agenda lanes put each block in the lane of its family, on one time axis', () => {
+  const { lanes, slots, total } = agendaLanes([
+    { minutes: 15, group: 'warmup' }, { minutes: 20, group: 'clarinets' }, { minutes: 20, group: 'high_brass' },
+    { minutes: '10', group: 'flutes' }, { minutes: 25, group: 'tutti' },
+  ], '19:30');
+  assert.equal(total, 90);
+  assert.deepEqual(lanes.map(lane => [lane.family, lane.label]), [['band', 'Toda la banda'], ['woodwinds', 'Viento madera'], ['brass', 'Viento metal']]);
+  assert.deepEqual(slots.map(slot => [slot.lane, slot.column, slot.span, slot.start]),
+    [[1, 1, 15, '19:30'], [2, 16, 20, '19:45'], [3, 36, 20, '20:05'], [2, 56, 10, '20:25'], [1, 66, 25, '20:35']]);
+  assert.deepEqual(agendaLanes([{ minutes: 0, group: 'percussion' }], '19:00').slots[0].span, 1, 'a block without minutes still shows');
+  assert.deepEqual(agendaLanes([{ minutes: 5, group: 'strings_rhythm' }], null).lanes.map(lane => lane.family), ['strings']);
 });
 
 test('a block without a type takes it from what the director wrote, so the calendar is always coloured', () => {

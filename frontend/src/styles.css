@@ -571,6 +571,24 @@ button:disabled { opacity: 0.65; cursor: default; }
 .calendar-slot--other { --slot: #475569; }
 .calendar-slot--tutti { --slot: #111827; }
 @media (max-width: 640px) { .calendar-track { flex-direction: column; } .calendar-slot { flex-grow: 0 !important; } }
+/* Escenario (2026-12-29): the next rehearsal in the summary as a timeline with one lane per family, the label of each lane
+   with the dot of its family. On a phone the blocks stack in order and the lane names go, as in the plain calendar. */
+.agenda-calendar--lanes .calendar-track { display: grid; grid-auto-rows: minmax(64px, auto); gap: 6px 4px; }
+/* In the lanes each block takes the colour of its family, the whole band the steel fill: the lane already says the section. */
+.agenda-calendar--lanes .calendar-slot { min-width: 0; --slot: var(--primary-fill); --slot-ink: var(--on-primary); }
+.agenda-calendar--lanes .calendar-slot[data-family="woodwinds"] { --slot: var(--family-woodwinds); --slot-ink: var(--on-family); }
+.agenda-calendar--lanes .calendar-slot[data-family="brass"] { --slot: var(--family-brass); --slot-ink: var(--on-family); }
+.agenda-calendar--lanes .calendar-slot[data-family="percussion"] { --slot: var(--family-percussion); --slot-ink: var(--on-family); }
+.agenda-calendar--lanes .calendar-slot[data-family="strings"] { --slot: var(--family-strings); --slot-ink: var(--on-family); }
+.agenda-calendar--lanes .calendar-block { color: var(--slot-ink); }
+.agenda-lane-label { display: flex; align-items: center; gap: 8px; padding-right: 10px; color: var(--muted); font-family: var(--font-display); font-size: .82rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.agenda-lane-label::before { content: ""; width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--lane, var(--line-strong)); }
+.agenda-lane-label[data-family="woodwinds"] { --lane: var(--family-woodwinds); }
+.agenda-lane-label[data-family="brass"] { --lane: var(--family-brass); }
+.agenda-lane-label[data-family="percussion"] { --lane: var(--family-percussion); }
+.agenda-lane-label[data-family="strings"] { --lane: var(--family-strings); }
+@media (max-width: 640px) { .agenda-calendar--lanes .calendar-track { display: flex; } .agenda-lane-label { display: none; } }
+.concert-countdown { color: var(--primary); white-space: nowrap; }
 
 /* Sign-in form */
 .login-field { display: grid; gap: 6px; margin-top: 14px; font-size: .88rem; font-weight: 600; }
