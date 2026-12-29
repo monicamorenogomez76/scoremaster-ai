@@ -119,6 +119,15 @@ class PostgresAccountRepository:
             row = session.get(StoredSessionRow, token_hash)
             return StoredSession(row.user_id, row.token_hash, row.csrf_token, row.expires_at) if row else None
 
+    def session_with_user(self, token_hash: str) -> Optional[tuple[StoredSession, User]]:
+        with Session(self.engine) as session:
+            found = session.execute(select(StoredSessionRow, StoredUser).join(StoredUser, StoredUser.id == StoredSessionRow.user_id)
+                                    .where(StoredSessionRow.token_hash == token_hash)).first()
+            if found is None:
+                return None
+            row, user = found
+            return StoredSession(row.user_id, row.token_hash, row.csrf_token, row.expires_at), _user(user)
+
     def delete_session(self, token_hash: str) -> None:
         with Session(self.engine) as session, session.begin():
             session.execute(delete(StoredSessionRow).where(StoredSessionRow.token_hash == token_hash))
