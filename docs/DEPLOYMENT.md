@@ -203,7 +203,11 @@ enmascarado. Nadie de fuera puede lanzar una lectura: el evento `read-pdf` solo 
 **Límites**
 
 - Hasta 20 MB por PDF, 40 archivos y 300 páginas por obra. Las particellas se leen a unos 5 s por página; lo que más tarda es releer páginas de guion (alrededor de un minuto cada una, repartidas entre cuatro máquinas). El trabajo tiene 60 minutos.
-- Una lectura a la vez; la siguiente espera.
+- Una lectura a la vez, con una cola propia de ScoreMaster. GitHub solo guarda una lectura en espera y cancela la que
+  esperaba cuando llega una tercera, así que ScoreMaster no la envía hasta que la anterior termina (con su obra, con un
+  error o dada por perdida). Mientras espera, la app dice cuántas lecturas hay delante; una lectura en cola nunca se da por
+  perdida y su token se crea al enviarla. Cualquiera que siga una lectura en cola mueve la cola: si la de otra cuenta lleva
+  30 minutos sin avisar, se da por perdida y sale la siguiente.
 - Cada lectura tarda 1–2 minutos en arrancar la máquina, más unos segundos por página. Las páginas se leen de cuatro en cuatro, un proceso de copista por procesador (`OMR_PAGE_WORKERS` lo cambia): «Arabian Dances», 112 páginas, pasó de 444 s a 275 s con cuatro procesadores. Si un proceso se queda sin memoria, las páginas que faltan se leen de una en una.
 - Si Render se está reiniciando al terminar la lectura (un despliegue, o dormido en el plan gratuito), el lector espera y reintenta hasta unos 9 minutos, sin perder lo leído. El avance que no se puede enviar se omite.
 - Tras la última página, el lector avisa cada 5 minutos de que está releyendo y uniendo la obra, y la app lo dice;

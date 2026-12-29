@@ -36,7 +36,7 @@ def reading(postgres_engine):
     library = PostgresLibraryRepository(postgres_engine)
     imports = PostgresPdfImportRepository(postgres_engine)
     work = library.store_work(user, WorkUpload("Obra", None, "obra.musicxml", MUSICXML, "a" * 64, "pdf"))
-    imports.done(imports.create(user, "score", "Obra", [("obra.pdf", b"%PDF")], "token", {}, 60).id, work.id)
+    imports.done(imports.create(user, "score", "Obra", [("obra.pdf", b"%PDF")], {}, 60).id, work.id)
     return imports, CountingLibrary(library)
 
 
