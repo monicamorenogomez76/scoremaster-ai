@@ -192,20 +192,28 @@ DOUBLED_STAFF = 4.0
 
 def without_doubled_staves(xml: bytes, tops: list[float]) -> tuple[bytes, list[int]]:
     """The page with each staff copisteria saw twice as one: a measure where the first copy only rests takes the second
-    copy's. tops: the top of each staff, in points, top to bottom. Returns the page and the staves kept, by their place;
-    the page as read when its staves and the places do not agree."""
-    every = list(range(len(tops)))
+    copy's. tops: the top of each staff, in points, top to bottom. On a part's page, whose lines are systems of one staff,
+    copisteria writes a line seen twice as a second staff of the whole page (2026-12-29, «Parade»): its staves become
+    one. Returns the page and the staves (lines) kept, by their place; the page as read when its staves and the places
+    do not agree."""
     doubled = {index for index in range(1, len(tops)) if tops[index] - tops[index - 1] <= DOUBLED_STAFF}
-    if not doubled or _staff_counts(xml) != [1] * len(tops):
-        return xml, list(range(len(_staff_counts(xml))))
+    counts = _staff_counts(xml)
+    every = list(range(len(counts)))
+    kept = [index for index in range(len(tops)) if index not in doubled]
+    if not doubled or counts != [1] * len(counts):
+        return xml, every
+    if len(counts) == len(tops):
+        into = {index: max(at for at in kept if at < index) for index in doubled}
+    elif 1 < len(counts) <= 1 + len(doubled) and len(counts) < len(kept):
+        into = {index: 0 for index in range(1, len(counts))}
+    else:
+        return xml, every
     root = ElementTree.fromstring(xml)
     parts, entries = root.findall("part"), root.find("part-list").findall("score-part")
 
     def sounds(measure) -> bool:
         return any(item.find("rest") is None for item in measure.findall("note"))
-    kept = [index for index in every if index not in doubled]
-    for index in sorted(doubled):
-        own = max(at for at in kept if at < index)
+    for index, own in sorted(into.items()):
         for measure, copy in zip(parts[own].findall("measure"), parts[index].findall("measure")):
             if sounds(copy) and not sounds(measure):
                 for item in [item for item in measure if item.tag in ("note", "backup", "forward")]:
@@ -708,6 +716,15 @@ def _without_key_reading(piece: str) -> str:
     return " ".join(words)
 
 
+# A scan's OCR reads the 1 of the players beside a staff as a letter (2026-12-29, «Parade of the Charioteers»: «Tpts. l-2»,
+# «A. Sax t-2»), and a part may number them in Roman («Flute I»).
+_OCR_ONE = re.compile(r"(?<![^\W\d])[lIt](?=\s*-\s*\d)|(?<=\d-)[lI](?![^\W\d])|(?<=\s)I$")
+
+
+def _ocr_numbers(piece: str) -> str:
+    return _OCR_ONE.sub("1", piece.strip())
+
+
 def _without_title(piece: str) -> str:
     found = _TITLE_BEFORE.match(piece)
     return found.group(2).strip() if found else piece
@@ -762,7 +779,7 @@ def _in_order(letters: str, word: str) -> bool:
 def same_part(left: str, right: str) -> bool:
     """Two names of one part: the same part number and one name shortening the other («Flute 1» and «Fl. 1»), or the
     same instrument and players for the catalog."""
-    left, right = _without_title(left), _without_title(right)
+    left, right = _ocr_numbers(_without_title(left)), _ocr_numbers(_without_title(right))
     if catalog.same(left, right):
         return True
     if re.findall(r"\d+", left) != re.findall(r"\d+", right):
@@ -1258,18 +1275,20 @@ def printed_measures(text: str) -> int | None:
 
 
 def _first_pages(saved: list[tuple[str, str]], pages: list[int], texts: dict, numbered: dict) -> frozenset:
-    """The places of the parts' first pages without text, by their title block (2026-11-17). Only a help: nothing on failure."""
+    """The places of the parts' first pages whose text names no instrument, by their title block (2026-11-17: pages
+    without text; 2026-12-29, «Parade of the Charioteers»: a scan's OCR read the title and missed the name). Only a help:
+    nothing on failure."""
     found = set()
     try:
         for (_, path), count in zip(saved, pages):
             references = [number for number in range(1, count + 1) if CREDITS.search(texts.get((path, number)) or "")]
-            empty = [number for number in range(1, count + 1) if not (texts.get((path, number)) or "").strip()]
-            found |= {(numbered[path], number) for number in title_pages(path, empty, references)}
+            unnamed = [number for number in range(1, count + 1) if not instrument_name(texts.get((path, number)) or "")]
+            found |= {(numbered[path], number) for number in title_pages(path, unnamed, references)}
     except Exception as error:
-        print(f"No se pudieron buscar las primeras páginas sin texto: {type(error).__name__}.", flush=True)
+        print(f"No se pudieron buscar las primeras páginas sin nombre: {type(error).__name__}.", flush=True)
         return frozenset()
     if found:
-        print(f"{len(found)} primeras páginas de particella sin texto, por su título.", flush=True)
+        print(f"{len(found)} primeras páginas de particella sin nombre, por su título.", flush=True)
     return frozenset(found)
 
 
