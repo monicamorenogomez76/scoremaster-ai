@@ -15,6 +15,25 @@ const normalizeName = text => text.replace(/\s+/g, ' ').trim();
 // from the written part «Xylophone», with both instruments, as it is printed.
 export const writtenPart = name => /^(.*\S)\s+\([^()]+\)$/.exec(name)?.[1] || null;
 
+// Measures of rest with the given numbers, under the attributes in force (or 4/4); the first one carries them.
+function restMeasures(part, numbers, attributes, directChild) {
+  const create = name => part.ownerDocument.createElementNS(part.namespaceURI, name);
+  const value = (name, fallback) => Number(attributes && Array.from(attributes.getElementsByTagName('*'))
+    .find(element => element.localName === name)?.textContent) || fallback;
+  const duration = Math.round(value('divisions', 1) * 4 * value('beats', 4) / value('beat-type', 4));
+  numbers.forEach((number, at) => {
+    const measure = create('measure');
+    measure.setAttribute('number', number);
+    if (at === 0) measure.append(attributes ? attributes.cloneNode(true) : create('attributes'));
+    const note = create('note'), rest = create('rest'), length = create('duration');
+    rest.setAttribute('measure', 'yes');
+    length.textContent = String(duration);
+    note.append(rest, length);
+    measure.append(note);
+    part.append(measure);
+  });
+}
+
 // What the notation engine needs to draw a part read from a scan (2026-12-29, «Parade of the Charioteers»): a key in its
 // first measure (a part read without clef nor key stopped the whole page when the line had to start again) and, in each
 // measure, the attributes before what sounds (after a <forward> and followed by a dynamic, they stopped it too).
@@ -116,6 +135,8 @@ export function filterMusicXmlPassage(source, instrumentName, measureRange) {
   });
   const scorePartsData = descendants(documentXml, 'part');
   let retainedMeasures = 0;
+  // Parts with no measure in the range, and the attributes in force there for each (2026-12-29, «Parade»).
+  const emptyParts = [], keptNumbers = new Map();
   scorePartsData.forEach((part) => {
     if (!selectedIds.has(part.getAttribute('id'))) {
       part.parentNode.removeChild(part);
@@ -186,8 +207,18 @@ export function filterMusicXmlPassage(source, instrumentName, measureRange) {
       firstRetained = false;
       retainedMeasures += 1;
     });
-    drawable(part, directChild);
+    const kept = Array.from(part.children).filter(element => element.localName === 'measure');
+    if (kept.length) keptNumbers.set(part, kept.map(measure => measure.getAttribute('number')));
+    else emptyParts.push([part, previousAttributes]);
   });
+  // A part shorter than the work (a scan read without its last measures) has no measures in a page after its end: an
+  // empty part stops the notation engine, so it shows rests there, and every page keeps the same staves.
+  const numbers = [...keptNumbers.values()].reduce((most, list) => list.length > most.length ? list : most, []);
+  for (const [part, attributes] of emptyParts) {
+    if (!numbers.length) break;
+    restMeasures(part, numbers, attributes, directChild);
+  }
+  scorePartsData.forEach(part => { if (part.parentNode) drawable(part, directChild); });
   if (retainedMeasures === 0) {
     throw new Error(t('El rango solicitado no contiene compases renderizables.'));
   }

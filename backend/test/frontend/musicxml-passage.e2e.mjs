@@ -100,6 +100,11 @@ try {
   ['<forward><duration>8</duration></forward>' + full.replace('<sign>G</sign><line>2</line>', '<sign>F</sign><line>4</line>')
     + '<direction placement="below"><direction-type><dynamics><pp/></dynamics></direction-type></direction>']);
   assert.equal(await drawn(late, '1-1'), 'ok', 'a part whose attributes follow a forward is drawn');
+  // A part shorter than the work has no measures in the last pages.
+  const short = work([full + rest, rest, rest, rest, rest, rest], [full + rest, rest]);
+  assert.equal(await drawn(short, '5-6'), 'ok', 'a page after the end of a shorter part is drawn');
+  assert.equal(await page.evaluate(xml => new DOMParser().parseFromString(window.filterMusicXmlPassage(xml, null, '5-6'), 'application/xml')
+    .querySelectorAll('part#P2 measure').length, short), 2, 'with rests in the shorter part, so the page keeps its staves');
   console.log('PASS: the pages of «Parade» readings can be drawn');
 } finally {
   await browser.close();
